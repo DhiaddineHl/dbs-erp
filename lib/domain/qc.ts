@@ -126,6 +126,8 @@ export type Mesure = {
   taille: string;
   spec: number | null;
   tolerance: number | null;
+  /** Tolérance − si elle diffère de la tolérance + (dossier technique). */
+  tolMoins?: number | null;
   mesure: number | null;
 };
 
@@ -137,6 +139,10 @@ export function ecartMesure(m: Mesure): EcartMesure {
   if (m.spec == null || m.mesure == null) return { ecart: null, horsTolerance: false };
   const ecart = Math.round((m.mesure - m.spec) * 100) / 100;
   const tol = Math.abs(m.tolerance ?? 0);
+  if (m.tolMoins != null) {
+    const moins = Math.abs(m.tolMoins);
+    return { ecart, horsTolerance: ecart > tol + 1e-9 || ecart < -moins - 1e-9 };
+  }
   return { ecart, horsTolerance: tol > 0 ? Math.abs(ecart) > tol : ecart !== 0 };
 }
 

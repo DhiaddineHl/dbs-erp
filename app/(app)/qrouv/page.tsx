@@ -1,5 +1,5 @@
 import { requireUser, userRole } from "@/lib/auth/server";
-import { qrSvg, urlDirection, urlPortail } from "@/lib/atelier/qr";
+import { qrSvg, urlCarte, urlDirection } from "@/lib/atelier/qr";
 import { CLE_SEUIL_ALERTE, SEUIL_ALERTE_DEFAUT } from "@/lib/domain/rendement";
 import { listOuvrieres } from "@/lib/services/atelier";
 import { getSetting } from "@/lib/services/permissions";
@@ -22,7 +22,7 @@ export default async function QrOuvPage() {
 
   const affichees: CarteAffichee[] = await Promise.all(
     cartes.map(async (c) => {
-      const url = urlPortail(base, c.cle);
+      const url = urlCarte(base, c);
       return { ...c, url, svg: await qrSvg(url, 128) };
     }),
   );

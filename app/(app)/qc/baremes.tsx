@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import Link from "next/link";
 import { ChevronDown, ChevronRight, X } from "lucide-react";
 import { SectionPanel } from "@/components/shared/section-panel";
 import { StatusBadge } from "@/components/shared/status-badge";
@@ -63,10 +64,20 @@ export function Baremes({ baremes, peutSaisir }: { baremes: BaremeRow[]; peutSai
                 <span className="text-[11px] text-muted-foreground">
                   {b.points.length} point(s) · {b.tailles.length} taille(s)
                 </span>
+                {b.modeleCle && <StatusBadge tone="success">dossier technique</StatusBadge>}
                 {b.refs.length > 0 && (
                   <span className="ml-auto text-[10.5px] text-muted-foreground">réf. {b.refs.join(", ")}</span>
                 )}
               </button>
+              {ouvert === b.id && b.modeleCle && (
+                <div className="px-3 pb-1 text-[11px] text-muted-foreground">
+                  Barème issu du dossier technique validé —{" "}
+                  <Link className="text-brand underline" href={`/modeles/${encodeURIComponent(b.modeleCle)}`}>
+                    fiche modèle
+                  </Link>
+                  . Un nouveau dossier le remplacera à sa validation.
+                </div>
+              )}
 
               {ouvert === b.id && (
                 <div className="border-t bg-muted/20 px-3 py-3">
@@ -137,6 +148,7 @@ export function Baremes({ baremes, peutSaisir }: { baremes: BaremeRow[]; peutSai
                                   fige={!peutSaisir}
                                   onSave={(v) => A.majPointBareme(p.id, { tolerance: Number(v.replace(",", ".")) || 0 })}
                                 />
+                                {p.tolMoins != null && <div className="text-center text-[10px] text-muted-foreground">−{p.tolMoins} / +{p.tolerance}</div>}
                               </td>
                               {b.tailles.map((t) => (
                                 <td key={t} className="w-20 px-2 py-1.5">

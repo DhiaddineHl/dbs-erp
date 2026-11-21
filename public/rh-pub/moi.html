@@ -1,0 +1,662 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#1a1d29">
+<meta name="robots" content="noindex, nofollow">
+<title>Mon espace — Twin Tex</title>
+<link rel="manifest" href="/rh-pub/manifest.webmanifest">
+<link rel="icon" href="/rh-pub/icone.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/rh-pub/icone-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Mon espace">
+<style>
+:root{--ink:#1a1d29;--gold:#a3822f;--gold-soft:#f6efdd;--paper:#faf8f3;--surface:#fff;
+  --line:#e7e1d4;--muted:#5c6270;--faint:#6b7280;--present:#256e46;--present-bg:#e6f3ec;
+  --late:#8a6215;--late-bg:#fbf2df;--absent:#a4331f;--absent-bg:#f8e7e7;
+  --leave:#3d52a8;--leave-bg:#e7eef8;--ferie:#0d6a6a;--ferie-bg:#e2f2f2;}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+body{margin:0;background:var(--paper);color:var(--ink);
+  font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Inter,Roboto,Arial,sans-serif;
+  line-height:1.5;padding-bottom:48px}
+.wrap{max-width:600px;margin:0 auto;padding:0 16px}
+header{background:var(--ink);color:#fff;padding:22px 0 26px;border-bottom:3px solid var(--gold);
+  padding-top:calc(22px + env(safe-area-inset-top))}
+.eyebrow{font-size:10px;letter-spacing:.22em;text-transform:uppercase;color:#d9bd74;font-weight:700}
+.brand{font-size:21px;font-weight:700;margin-top:3px}
+.sub{font-size:12.5px;color:#c7cad3;margin-top:2px}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:18px;margin-top:16px;
+  box-shadow:0 1px 2px rgba(26,29,41,.04)}
+h2{font-size:13.5px;letter-spacing:.02em;margin:0 0 12px;color:var(--ink)}
+.pin-in{width:100%;font-size:28px;letter-spacing:10px;text-align:center;padding:14px;border:1.5px solid var(--line);
+  border-radius:13px;outline:none;font-weight:700;color:var(--ink)}
+.pin-in:focus{border-color:var(--gold)}
+.btn{display:block;width:100%;background:var(--gold);color:#fff;border:none;border-radius:13px;padding:15px;
+  font-size:15px;font-weight:700;margin-top:14px;cursor:pointer;min-height:50px}
+.btn:active{opacity:.9}
+.btn[disabled]{opacity:.55}
+.btn-ghost{background:transparent;color:var(--muted);border:1px solid var(--line);font-weight:600}
+.who{display:flex;align-items:center;gap:13px}
+.av{width:48px;height:48px;border-radius:50%;background:var(--gold-soft);color:var(--gold);
+  display:flex;align-items:center;justify-content:center;font-weight:700;font-size:18px;flex-shrink:0}
+.who .nm{font-size:17px;font-weight:700}
+.who .ct{font-size:12.5px;color:var(--muted)}
+.kpis{display:grid;grid-template-columns:1fr 1fr;gap:11px;margin-top:14px}
+.kpi{border:1px solid var(--line);border-radius:13px;padding:13px 14px;background:var(--surface)}
+.kpi .v{font-size:23px;font-weight:700;line-height:1}
+.kpi .l{font-size:11.5px;color:var(--muted);margin-top:5px}
+.kpi.good .v{color:var(--present)} .kpi.warn .v{color:var(--late)} .kpi.bad .v{color:var(--absent)}
+table{width:100%;border-collapse:collapse;font-size:13px;margin-top:6px}
+th{text-align:left;font-size:10.5px;letter-spacing:.05em;text-transform:uppercase;color:var(--faint);
+  padding:8px 5px;border-bottom:1px solid var(--line)}
+td{padding:9px 5px;border-bottom:1px solid #f1ece1}
+tr.f td{background:#f4faf9}
+.mono{font-variant-numeric:tabular-nums}
+.tag{display:inline-block;font-size:11px;font-weight:600;padding:2px 8px;border-radius:20px}
+.t-present{background:var(--present-bg);color:var(--present)}
+.t-late{background:var(--late-bg);color:var(--late)}
+.t-absent{background:var(--absent-bg);color:var(--absent)}
+.t-leave{background:var(--leave-bg);color:var(--leave)}
+.t-ferie{background:var(--ferie-bg);color:var(--ferie)}
+.t-neutral{background:#eae5d9;color:var(--muted)}
+.muted{color:var(--muted)} .center{text-align:center}
+.err{background:var(--absent-bg);color:var(--absent);border-radius:11px;padding:12px 14px;font-size:13px;margin-top:12px}
+.ok{background:var(--present-bg);color:var(--present);border-radius:11px;padding:12px 14px;font-size:13px;margin-top:12px}
+.note{font-size:11.5px;color:var(--faint);margin-top:10px}
+textarea,select{width:100%;border:1px solid var(--line);border-radius:11px;padding:12px;font-size:15px;outline:none;font-family:inherit}
+textarea:focus,select:focus{border-color:var(--gold)}
+.foot{text-align:center;font-size:11px;color:var(--faint);margin-top:22px}
+.toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--ink);color:#fff;
+  padding:12px 18px;border-radius:11px;font-size:13.5px;opacity:0;transition:opacity .25s;z-index:9;max-width:90vw;text-align:center}
+.toast.show{opacity:1}
+.seg{display:flex;gap:8px;margin-top:16px}
+.seg button{flex:1;padding:12px 8px;border-radius:11px;border:1px solid var(--line);font-weight:700;
+  font-size:13px;cursor:pointer;background:var(--surface);color:var(--ink);min-height:46px}
+@media(min-width:460px){.seg button{flex:1 1 0}}
+.seg{flex-wrap:wrap}
+.seg button{flex:1 1 calc(50% - 8px)}
+.seg button.on{background:var(--ink);color:#fff;border-color:var(--ink)}
+.seg button .b{display:inline-block;background:var(--absent);color:#fff;border-radius:20px;
+  font-size:10.5px;padding:1px 6px;margin-left:5px;vertical-align:1px}
+.note-item{border:1px solid var(--line);border-radius:13px;padding:14px;margin-bottom:11px;background:var(--surface)}
+.note-item.nouv{border-color:var(--gold);background:#fffdf6}
+.note-item .t{font-weight:700;font-size:14.5px}
+.note-item .m{font-size:11.5px;color:var(--faint);margin-top:2px}
+.note-item .x{font-size:13.5px;margin-top:9px;white-space:pre-wrap}
+.note-item.prive{border-color:var(--leave);background:#f7f9fe}
+.bulles{margin-top:10px;padding-top:10px;border-top:1px dashed var(--line)}
+.bulle{max-width:82%;margin:6px 0 0 auto;background:var(--gold-soft);border:1px solid var(--gold);
+  border-radius:14px 14px 4px 14px;padding:8px 11px;font-size:13px;white-space:pre-wrap}
+.bulle .q{display:block;font-size:10.5px;color:var(--faint);margin-top:3px;text-align:right}
+.repbox{display:flex;gap:7px;margin-top:10px}
+.repbox textarea{flex:1;border:1px solid var(--line);border-radius:12px;padding:9px 11px;
+  font:inherit;font-size:13.5px;resize:vertical;min-height:40px;background:var(--surface)}
+.repbox button{background:var(--ink);color:#fff;border:none;border-radius:12px;padding:0 15px;
+  font-weight:700;cursor:pointer;font-size:13px}
+.repbox button:disabled{opacity:.5}
+.vote-opt{display:block;width:100%;text-align:left;border:1.5px solid var(--line);border-radius:12px;
+  padding:14px;margin-bottom:9px;font-size:14.5px;background:var(--surface);cursor:pointer;min-height:50px}
+.vote-opt:active{border-color:var(--gold)}
+.vote-opt.mien{border-color:var(--gold);background:var(--gold-soft);font-weight:700}
+.dates{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:12px}
+.dates label{min-width:0;font-size:12px;color:var(--muted)}
+.dates input{display:block;width:100%;min-width:0;margin-top:3px;border:1px solid var(--line);border-radius:11px;padding:10px 8px;font-size:15px;font-family:inherit;background:var(--surface)}
+.dates button{grid-column:1/-1;background:var(--ink);color:#fff;border:none;border-radius:11px;height:46px;font-weight:700;font-size:14px;cursor:pointer}
+.liste-ev{margin-top:12px;border-top:1px solid var(--line)}
+.liste-ev summary{cursor:pointer;font-weight:700;font-size:13px;padding:11px 0;color:var(--ink)}
+.liste-ev .ev{display:flex;justify-content:space-between;gap:8px;padding:7px 0;border-bottom:1px dashed var(--line);font-size:13.5px}
+.bar{height:8px;border-radius:6px;background:var(--line);overflow:hidden;margin-top:6px}
+.bar i{display:block;height:100%;background:var(--gold)}
+.install{position:fixed;left:12px;right:12px;bottom:12px;background:var(--ink);color:#fff;border-radius:14px;
+  padding:14px 16px;display:none;align-items:center;gap:12px;z-index:8;box-shadow:0 12px 30px -12px rgba(0,0,0,.5)}
+.install.on{display:flex}
+.install .t{flex:1;font-size:13px}
+.install button{background:var(--gold);color:#fff;border:none;border-radius:10px;padding:10px 14px;font-weight:700;cursor:pointer}
+.install .c{background:none;color:#aeb4c6;padding:6px}
+.offline{position:fixed;left:0;right:0;top:0;z-index:9;background:var(--absent);color:#fff;
+  font-size:12.5px;font-weight:600;text-align:center;padding:7px 12px;display:none;
+  padding-top:calc(7px + env(safe-area-inset-top))}
+.offline.on{display:block}
+.aide-ios{font-size:12.5px;color:var(--muted);margin-top:10px;padding-top:10px;border-top:1px dashed var(--line)}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<header><div class="wrap">
+  <div class="eyebrow">Twin Tex</div>
+  <div class="brand">Mon espace</div>
+  <div class="sub">Pointage, congés, notes de service</div>
+</div></header>
+
+<div class="offline" id="hors" role="status">Pas de réseau — les données affichées peuvent être anciennes</div>
+<div class="wrap" id="app"><div class="card center muted">Chargement…</div></div>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+<div class="install" id="install">
+  <div class="t"><b>Installer l’application</b><br><span style="color:#c7cad3" id="installTxt">Vous n’aurez plus besoin de rescanner votre QR code.</span></div>
+  <button id="btnInstall">Installer</button>
+  <button class="c" id="btnInstallX" aria-label="Fermer">✕</button>
+</div>
+
+<script src="/rh-pub/pilotrh-core.js"></script>
+<script>
+'use strict';
+const C = window.PilotRHCore;
+const { pad, isoOf, hLabel, fr2, hDec, esc } = C;
+const params = new URLSearchParams(location.search);
+const app = document.getElementById('app');
+
+/* Le jeton était dans l'URL à chaque appel : il finissait dans les journaux du
+   serveur et dans l'historique du téléphone. On le garde côté navigateur et on
+   nettoie l'adresse dès la première ouverture. */
+let TOKEN = params.get('t') || '';
+try{
+  if(TOKEN){ localStorage.setItem('pilotrh_t', TOKEN); history.replaceState(null,'','/moi'); }
+  else { TOKEN = localStorage.getItem('pilotrh_t') || ''; }
+}catch(e){}
+
+let DATA=null, PIN='', ONGLET='pointage';
+/* Mes absences et retards : période choisie et dernier résultat (gardé entre deux affichages) */
+let ASSI={mode:'annee',du:'',au:'',res:null,charge:false,err:''};
+/* #notes dans l'adresse : la notification de l'application Android ouvre
+   directement la conversation, pas l'écran du pointage */
+if((location.hash||'').indexOf('notes')>=0) ONGLET='notes';
+const JJ=['Dim','Lun','Mar','Mer','Jeu','Ven','Sam'];
+const MOIS=['janvier','février','mars','avril','mai','juin','juillet','août','septembre','octobre','novembre','décembre'];
+/* premier / dernier badge quand entree-sortie ne sont pas renseignes */
+const aff=(r,i)=>{if(!r)return '';const p=r.punches;
+  if(i===0)return r.entree||(p&&p.length?p[0]:'');
+  return r.sortie||(p&&p.length>1?p[p.length-1]:'')};
+const fmtPer=iso=>{const p=String(iso||'').split('-');return p.length===3?p[2]+'/'+p[1]+'/'+p[0]:(iso||'')};
+const shiftYm=(ym,d)=>{const a=ym.split('-');let Y=+a[0],M=+a[1]+d;while(M<1){M+=12;Y--}while(M>12){M-=12;Y++}return Y+'-'+pad(M)};
+
+const ENGINE = C.makeEngine(()=>(DATA?DATA.settings:{}));
+function toast(t){const el=document.getElementById('toast');el.textContent=t;el.classList.add('show');
+  clearTimeout(el._t);el._t=setTimeout(()=>el.classList.remove('show'),2600)}
+
+/* Les messages techniques du serveur ne veulent rien dire pour une ouvrière :
+   « non_connecte » s'affichait tel quel dans un bandeau. On les traduit. */
+const MESSAGES = {
+  non_connecte: 'Votre accès n’a pas été reconnu. Rescannez votre carte QR, ou demandez-en une nouvelle au service RH.',
+  invalide: 'Votre accès n’a pas été reconnu. Rescannez votre carte QR.',
+};
+function lisible(err){
+  const brut = String((err && err.message) || '');
+  if (MESSAGES[brut]) return MESSAGES[brut];
+  if (err && err.reseau) return 'Pas de réseau. Réessayez quand la connexion revient.';
+  if (/^erreur 5\d\d$/.test(brut)) return 'Le serveur a rencontré un problème. Réessayez dans un instant.';
+  if (brut === 'erreur 404') return 'Cette fonction n’est pas disponible sur ce serveur. Prévenez le service RH.';
+  return brut || 'Action impossible pour le moment';
+}
+
+async function post(url,body){
+  let r;
+  try{
+    r=await fetch(url,{method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify(Object.assign({t:TOKEN},body||{}))});
+  }catch(x){
+    const e=new Error('Pas de réseau');e.reseau=true;throw e;
+  }
+  const txt=await r.text();
+  let d=null;try{d=txt?JSON.parse(txt):null}catch(e){}
+  if(!r.ok){const e=new Error((d&&d.error)||('erreur '+r.status));e.status=r.status;e.data=d;throw e}
+  return d;
+}
+async function fetchMe(pin,mois){
+  try{
+    const d=await post('/rh/api/me',{pin:pin||'',mois:mois||''});
+    return {ok:true,data:d};
+  }catch(e){
+    return {ok:false,status:e.status,need_pin:e.data&&e.data.need_pin,error:e.message};
+  }
+}
+async function loadMonth(ym){
+  const res=await fetchMe(PIN,ym);
+  if(res.ok){DATA=res.data;DATA.settings=C.normalizeSettings(DATA.settings);ENGINE.invalidate();render()}
+  else toast('Impossible de charger ce mois');
+}
+
+/* --------------------------------------------------------------- écran du code */
+function pinScreen(msg){
+  app.innerHTML='<div class="card">'+
+    '<h2>Code d’accès</h2>'+
+    '<p class="muted" style="margin:0 0 14px;font-size:13.5px">Saisissez le code personnel remis avec votre QR code.</p>'+
+    '<label for="pin" class="muted" style="font-size:12px">Votre code</label>'+
+    '<input class="pin-in" id="pin" type="tel" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="••••••">'+
+    (msg?'<div class="err">'+esc(msg)+'</div>':'')+
+    '<button class="btn" id="go">Voir mon pointage</button>'+
+    '<div class="note">Vos informations sont strictement personnelles et confidentielles. '+
+    'Ne communiquez votre code à personne.</div></div>';
+  const inp=document.getElementById('pin');inp.focus();
+  const btn=document.getElementById('go');
+  const submit=async()=>{
+    const v=inp.value.trim();
+    if(v.length<4){toast('Au moins 4 chiffres');return}
+    btn.disabled=true;btn.textContent='Vérification…';
+    const res=await fetchMe(v);
+    if(res.ok){PIN=v;DATA=res.data;DATA.settings=C.normalizeSettings(DATA.settings);ENGINE.invalidate();render()}
+    else if(res.status===429)pinScreen('Trop de tentatives. Patientez quelques minutes.');
+    else pinScreen('Code incorrect. Réessayez.');
+  };
+  btn.onclick=submit;
+  inp.onkeydown=e=>{if(e.key==='Enter')submit()};
+  inp.oninput=()=>{if(inp.value.length===6)submit()};
+}
+
+/* ------------------------------------------------------------------- synthèse */
+function summary(){
+  const j=DATA.jours, ym=DATA.mois, today=DATA.today;
+  const a=ym.split('-'),Y=+a[0],M=+a[1];
+  const dim=new Date(Y,M,0).getDate();
+  let trav=0,abs=0,conge=0,retN=0,retMin=0,hN=0,hS=0,feries=0,revue=0;
+  const lines=[];
+  for(let d=1;d<=dim;d++){
+    const ds=ym+'-'+pad(d);
+    if(ds>today)break;
+    const rec=j[ds];
+    const m=ENGINE.metrics(rec,ds);
+    if(!rec&&!ENGINE.estOuvre(ds))continue;      // repos / férié sans pointage : on n'affiche rien
+    if(m.statut==='repos')continue;
+    if(m.revue)revue++;
+    switch(m.statut){
+      case 'ferie': feries++;break;
+      case 'absent': abs++;break;
+      case 'leave': case 'mission': conge++;break;
+      case 'ferieTravaille': case 'reposTravaille': hS+=m.hs;break;
+      default: trav++;if(m.late){retN++;retMin+=m.retard}hN+=m.heures;hS+=m.hs;
+    }
+    lines.push({ds,d,m,rec:rec||{}});
+  }
+  hN=ENGINE.arrondirTotal(hN);hS=ENGINE.arrondirTotal(hS);
+  let congeAn=0,hCumul=0;
+  if(DATA.conges&&DATA.conges.jours){
+    for(const ds in DATA.conges.jours){
+      const m=ENGINE.metrics(DATA.conges.jours[ds],ds);
+      if(m.statut==='leave')congeAn++;
+      else if(m.worked)hCumul+=(m.heures+m.hs);
+    }
+  }
+  hCumul=ENGINE.arrondirTotal(hCumul);
+  const coef=+((DATA.settings||{}).congesCoef||0);
+  return{trav,abs,conge,retN,retMin,hN,hS,lines,congeAn,hCumul,hDues:hCumul*coef,coef,feries,revue};
+}
+
+/* --------------------------------------------------------------------- rendu */
+function render(){
+  const nonLues=(DATA.notes||[]).filter(n=>!n.lu).length;
+  const aVoter=(DATA.votes||[]).filter(v=>!v.vote&&!v.ferme).length;
+  const ini=((DATA.prenom||' ')[0]||'')+((DATA.nom||' ')[0]||'');
+  const ym=DATA.mois.split('-');const moisTxt=MOIS[+ym[1]-1]+' '+ym[0];
+  app.innerHTML=
+    '<div class="card"><div class="who"><div class="av">'+esc(ini.toUpperCase())+'</div>'+
+      '<div><div class="nm">'+esc((DATA.prenom||'')+' '+(DATA.nom||''))+'</div>'+
+      '<div class="ct">Matricule <b>'+esc(DATA.matricule)+'</b>'+(DATA.categorie?' · '+esc(DATA.categorie):'')+'</div></div></div></div>'+
+    '<div class="seg">'+
+      '<button class="'+(ONGLET==='pointage'?'on':'')+'" onclick="setOnglet(\'pointage\')">Mon pointage</button>'+
+      '<button class="'+(ONGLET==='notes'?'on':'')+'" onclick="setOnglet(\'notes\')">Messages'+
+        (nonLues?'<span class="b">'+nonLues+'</span>':'')+'</button>'+
+      '<button class="'+(ONGLET==='votes'?'on':'')+'" onclick="setOnglet(\'votes\')">Sondages'+
+        (aVoter?'<span class="b">'+aVoter+'</span>':'')+'</button>'+
+      '<button class="'+(ONGLET==='prod'?'on':'')+'" onclick="setOnglet(\'prod\')">Production</button>'+
+    '</div>'+
+    '<div id="tab"></div>'+
+    '<div class="foot">Twin Tex — mon espace (pointage, production, messages)</div>';
+  document.getElementById('tab').innerHTML=
+    ONGLET==='pointage'?vuePointage(moisTxt,ym):ONGLET==='notes'?vueNotes():ONGLET==='prod'?vueProd():vueVotes();
+  if(ONGLET==='prod'&&!PROD.charge&&!PROD.err)chargerProd();
+  if(ONGLET==='pointage'){brancherSignalement(); if(!ASSI.res&&!ASSI.charge&&!ASSI.err&&ASSI.mode!=='plage')chargerAssi();}
+  if(ONGLET==='notes')marquerLues();
+}
+function setOnglet(o){ONGLET=o;render()}
+
+function vuePointage(moisTxt,ym){
+  const s=summary();
+  const curYm=DATA.today.slice(0,7),prevYm=shiftYm(curYm,-1);
+  const rows=s.lines.slice().reverse().map(l=>{
+    const w=new Date(l.ds+'T12:00').getDay();
+    const showT=['present','late','autorisation','ferieTravaille','reposTravaille'].includes(l.m.statut);
+    return '<tr'+(l.m.ferie?' class="f"':'')+'>'+
+      '<td class="mono">'+pad(l.d)+'/'+ym[1]+' <span class="muted">'+JJ[w]+'</span></td>'+
+      '<td><span class="tag '+C.statutClass(l.m.statut)+'">'+esc(C.statutLabel(l.m.statut,DATA.sexe))+'</span>'+
+        (l.m.revue?' <span class="tag t-late" title="Pointage incomplet">⚠</span>':'')+'</td>'+
+      '<td class="mono">'+(showT?esc(aff(l.rec,0)||'—'):'—')+'</td>'+
+      '<td class="mono">'+(showT?esc(aff(l.rec,1)||'—'):'—')+'</td>'+
+      '<td class="mono">'+(l.m.heures?hLabel(l.m.heures):'—')+'</td>'+
+      '<td class="mono">'+(l.m.retard?'+'+l.m.retard:'—')+'</td>'+
+      '<td class="mono">'+(l.m.hs?hLabel(l.m.hs):'—')+'</td></tr>';
+  }).join('');
+  return '<div class="seg">'+
+      '<button class="'+(DATA.mois===curYm?'on':'')+'" onclick="loadMonth(\''+curYm+'\')">Ce mois</button>'+
+      '<button class="'+(DATA.mois===prevYm?'on':'')+'" onclick="loadMonth(\''+prevYm+'\')">Mois précédent</button>'+
+    '</div>'+
+    '<div class="card"><h2>'+esc(moisTxt)+'</h2>'+
+      '<div class="kpis">'+
+        '<div class="kpi good"><div class="v">'+s.trav+'</div><div class="l">Jours travaillés</div></div>'+
+        '<div class="kpi '+(s.retN?'warn':'')+'"><div class="v">'+s.retN+'</div><div class="l">Retards ('+s.retMin+' min)</div></div>'+
+        '<div class="kpi '+(s.abs?'bad':'')+'"><div class="v">'+s.abs+'</div><div class="l">Absences</div></div>'+
+        '<div class="kpi"><div class="v">'+fr2(hDec(s.hN+s.hS))+'<span style="font-size:13px"> h</span></div>'+
+          '<div class="l">Heures du mois'+(s.hS?' (dont '+fr2(hDec(s.hS))+' h sup.)':'')+'</div></div>'+
+      '</div>'+
+      (s.feries?'<div class="note">'+s.feries+' jour(s) férié(s) ce mois — ils ne comptent pas comme des absences.</div>':'')+
+      (s.revue?'<div class="err" style="margin-top:12px">'+s.revue+' journée(s) ont un pointage incomplet '+
+        '(une entrée ou une sortie manque). Les heures affichées sont provisoires — signalez-le ci-dessous.</div>':'')+
+    '</div>'+
+    vueAssiduite()+
+    '<div class="card"><h2>Congés — période du '+fmtPer(DATA.conges.du)+' au '+fmtPer(DATA.conges.au)+'</h2>'+
+      '<div class="kpis">'+
+        '<div class="kpi"><div class="v">'+fr2(hDec(s.hCumul))+'<span style="font-size:13px"> h</span></div>'+
+          '<div class="l">Heures travaillées cumulées</div></div>'+
+        '<div class="kpi good"><div class="v">'+fr2(hDec(s.hDues))+'<span style="font-size:13px"> h</span></div>'+
+          '<div class="l">Heures de congé dues'+(s.coef?' (coef. '+s.coef+')':'')+'</div></div>'+
+        '<div class="kpi"><div class="v">'+s.congeAn+'<span style="font-size:13px"> j</span></div>'+
+          '<div class="l">Jours de congé déjà pris</div></div>'+
+      '</div></div>'+
+    '<div class="card"><h2>Détail jour par jour</h2>'+
+      '<div style="overflow-x:auto"><table><thead><tr><th>Date</th><th>Statut</th><th>Entrée</th><th>Sortie</th>'+
+      '<th>Heures</th><th>Retard</th><th>H.sup</th></tr></thead><tbody>'+
+      (rows||'<tr><td colspan="7" class="center muted">Aucun pointage ce mois-ci</td></tr>')+'</tbody></table></div>'+
+      '<div class="note">Heures comptées selon l’horaire de l’usine. L’avance avant l’heure de début n’est pas comptée ; '+
+      'les heures supplémentaires sont calculées au-delà de l’heure de fin. Les jours fériés et de repos travaillés '+
+      'sont comptés entièrement en heures supplémentaires.</div></div>'+
+    '<div class="card"><h2>Une erreur dans votre pointage ?</h2>'+
+      '<label for="fday" class="muted" style="font-size:12px">Jour concerné</label>'+
+      '<select id="fday"><option value="">Choisir le jour…</option>'+
+      s.lines.slice().reverse().map(l=>'<option value="'+l.ds+'">'+pad(l.d)+'/'+ym[1]+' '+
+        JJ[new Date(l.ds+'T12:00').getDay()]+' — '+esc(C.statutLabel(l.m.statut,DATA.sexe))+'</option>').join('')+'</select>'+
+      '<label for="fmsg" class="muted" style="font-size:12px;display:block;margin-top:10px">Ce qui s’est passé</label>'+
+      '<textarea id="fmsg" rows="3" placeholder="ex. j’étais présente mais je suis marquée absente"></textarea>'+
+      '<button class="btn btn-ghost" id="fsend">Signaler au service RH</button>'+
+      '<div class="note">Votre signalement est transmis au service RH avec votre nom. '+
+      'Il ne modifie pas automatiquement le pointage.</div></div>';
+}
+/* ------------------------------------------- mes absences et retards (période) */
+function periodeAssi(mode){
+  const t=DATA.today;
+  if(mode==='mois') return [t.slice(0,8)+'01',t];
+  if(mode==='annee') return [t.slice(0,4)+'-01-01',t];
+  return [ASSI.du||t.slice(0,8)+'01', ASSI.au||t];
+}
+async function chargerAssi(mode){
+  if(mode) ASSI.mode=mode;
+  let [du,au]=periodeAssi(ASSI.mode);
+  if(ASSI.mode==='plage'){
+    const a=(document.getElementById('asDu')||{}).value, b=(document.getElementById('asAu')||{}).value;
+    if(a) du=a; if(b) au=b;
+    if(!du||!au){toast('Choisissez les deux dates');return}
+    if(au<du){const x=du;du=au;au=x}
+    if(au>DATA.today) au=DATA.today;
+    if(du>au){toast('La période commence après aujourd’hui');return}
+  }
+  ASSI.du=du; ASSI.au=au; ASSI.charge=true; ASSI.err='';
+  majAssi();
+  try{
+    const d=await post('/rh/api/me/assiduite',{pin:PIN,du,au});
+    ASSI.res=Object.assign(C.bilanAssiduite(ENGINE,d.jours,d.du,d.au,d.justificatifs,d.embauche),{du:d.du,au:d.au});
+  }catch(e){ ASSI.res=null; ASSI.err=lisible(e); }
+  ASSI.charge=false; majAssi();
+}
+function assiPlage(){ASSI.mode='plage';ASSI.res=null;ASSI.err='';render()}
+function majAssi(){ const el=document.getElementById('assiBox'); if(el) el.innerHTML=corpsAssi(); }
+function corpsAssi(){
+  if(ASSI.charge) return '<div class="muted center" style="padding:18px 0">Calcul en cours…</div>';
+  if(ASSI.err) return '<div class="err">'+esc(ASSI.err)+'</div>';
+  const r=ASSI.res; if(!r) return '';
+  const nonJ=r.absences-r.absJustifiees;
+  const ev=r.evenements.slice().sort((a,b)=>a.ds<b.ds?1:-1);
+  const lib={abs:'Absence',absJ:'Absence justifiée',ret:'Retard'};
+  const cls={abs:'t-absent',absJ:'t-neutral',ret:'t-late'};
+  return '<div class="muted" style="font-size:12.5px;margin-top:12px">Du <b>'+fmtPer(r.du)+'</b> au <b>'+fmtPer(r.au)+'</b></div>'+
+    '<div class="kpis">'+
+      '<div class="kpi '+(r.absences?'bad':'good')+'"><div class="v">'+r.absences+'<span style="font-size:13px"> j</span></div>'+
+        '<div class="l">Jours d’absence'+(r.absJustifiees?' (dont '+r.absJustifiees+' justifié'+(r.absJustifiees>1?'s':'')+')':'')+'</div></div>'+
+      '<div class="kpi '+(r.retards?'warn':'good')+'"><div class="v">'+r.retards+'</div>'+
+        '<div class="l">Retards'+(r.retardMin?' ('+hLabel(r.retardMin)+' au total)':'')+'</div></div>'+
+      '<div class="kpi"><div class="v">'+r.travailles+'<span style="font-size:13px"> j</span></div><div class="l">Jours travaillés</div></div>'+
+      '<div class="kpi"><div class="v">'+r.conges+'<span style="font-size:13px"> j</span></div><div class="l">Jours de congé</div></div>'+
+    '</div>'+
+    (ev.length
+      ?'<details class="liste-ev"><summary>Voir les dates ('+ev.length+')</summary>'+
+        ev.map(v=>'<div class="ev"><span class="mono">'+JJ[new Date(v.ds+'T12:00').getDay()]+' '+fmtPer(v.ds)+'</span>'+
+          '<span><span class="tag '+cls[v.type]+'">'+lib[v.type]+'</span>'+
+          (v.type==='ret'?' <span class="mono muted">'+esc(v.heure||'')+' · +'+v.min+' min</span>':'')+'</span></div>').join('')+
+        '</details>'
+      :'<div class="ok">Aucune absence ni aucun retard sur cette période. Bravo !</div>')+
+    (r.incomplets?'<div class="note">'+r.incomplets+' journée(s) ont un pointage incomplet : le décompte peut encore changer quand le service RH les aura corrigées.</div>':'')+
+    (nonJ&&!r.absJustifiees?'<div class="note">Une absence justifiée par un certificat ou une autorisation ? Remettez le justificatif au service RH : elle sera alors comptée comme justifiée.</div>':'');
+}
+function vueAssiduite(){
+  const m=ASSI.mode, t=DATA.today;
+  return '<div class="card"><h2>Mes absences et retards</h2>'+
+    '<div class="seg" style="margin-top:0">'+
+      '<button class="'+(m==='mois'?'on':'')+'" onclick="chargerAssi(\'mois\')">Ce mois</button>'+
+      '<button class="'+(m==='annee'?'on':'')+'" onclick="chargerAssi(\'annee\')">Cette année</button>'+
+      '<button class="'+(m==='plage'?'on':'')+'" onclick="assiPlage()">Choisir les dates</button>'+
+    '</div>'+
+    (m==='plage'?'<div class="dates">'+
+      '<label>Du<input type="date" id="asDu" max="'+t+'" value="'+esc(ASSI.du||t.slice(0,8)+'01')+'"></label>'+
+      '<label>Au<input type="date" id="asAu" max="'+t+'" value="'+esc(ASSI.au||t)+'"></label>'+
+      '<button onclick="chargerAssi()">Voir cette période</button></div>':'')+
+    '<div id="assiBox">'+corpsAssi()+'</div>'+
+    '<div class="note">Les jours fériés, de repos et de congé ne comptent pas comme des absences. '+
+      'Un retard est une arrivée après l’heure de début, tolérance comprise.</div></div>';
+}
+
+function brancherSignalement(){
+  const b=document.getElementById('fsend');if(!b)return;
+  b.onclick=async()=>{
+    const date=document.getElementById('fday').value;
+    const message=document.getElementById('fmsg').value.trim();
+    if(!message){toast('Décrivez le problème');return}
+    b.disabled=true;b.textContent='Envoi…';
+    try{await post('/rh/api/me/flag',{date,message});
+      toast('Signalement envoyé au service RH');
+      document.getElementById('fmsg').value='';
+    }catch(e){toast(lisible(e))}
+    b.disabled=false;b.textContent='Signaler au service RH';
+  };
+}
+
+/* -------------------------------------------------------------------- notes */
+function vueNotes(){
+  const notes=DATA.notes||[];
+  if(!notes.length)return '<div class="card center muted" style="padding:34px 18px">Aucun message pour le moment.</div>';
+  return notes.map(n=>'<div class="note-item'+(n.lu?'':' nouv')+(n.prive?' prive':'')+'" id="note_'+esc(n.id)+'">'+
+    '<div class="t">'+esc(n.titre)+(n.important?' <span class="tag t-absent">important</span>':'')+
+      (n.prive?' <span class="tag t-leave">pour vous</span>':'')+
+      (n.lu?'':' <span class="tag t-leave">nouveau</span>')+'</div>'+
+    '<div class="m">'+esc(String(n.ts||'').replace('T',' ').slice(0,16))+
+      (n.par?' · '+esc(n.par):'')+'</div>'+
+    '<div class="x">'+esc(n.texte)+'</div>'+
+    ((n.reponses&&n.reponses.length)?'<div class="bulles">'+n.reponses.map(r=>
+      '<div class="bulle">'+esc(r.texte)+'<span class="q">Vous · '+
+      esc(String(r.ts||'').replace('T',' ').slice(0,16))+'</span></div>').join('')+'</div>':'')+
+    '<div class="repbox">'+
+      '<textarea id="rep_'+esc(n.id)+'" rows="1" placeholder="Répondre au service RH…" '+
+        'aria-label="Répondre à : '+esc(n.titre)+'"></textarea>'+
+      '<button onclick="repondre(\''+esc(n.id)+'\')">Envoyer</button>'+
+    '</div>'+
+  '</div>').join('');
+}
+/* La réponse d'une salariée n'est visible que par le service RH et par elle :
+   un message adressé à tout l'atelier ne doit pas exposer sa remarque aux autres. */
+async function repondre(id){
+  const zone=document.getElementById('rep_'+id); if(!zone)return;
+  const texte=(zone.value||'').trim();
+  if(!texte){toast('Écrivez votre message avant d’envoyer');return}
+  zone.disabled=true;
+  try{
+    const d=await post('/rh/api/me/repondre',{id,texte});
+    const n=(DATA.notes||[]).find(x=>x.id===id);
+    if(n){ n.reponses=(n.reponses||[]).concat([{texte,ts:d.ts,moi:true}]); n.lu=true }
+    render(); toast('Message envoyé au service RH');
+  }catch(e){ zone.disabled=false; toast(lisible(e)) }
+}
+async function marquerLues(){
+  const nouv=(DATA.notes||[]).filter(n=>!n.lu);
+  for(const n of nouv){
+    try{await post('/rh/api/me/lu',{id:n.id});n.lu=true}catch(e){}
+  }
+  if(nouv.length){
+    const seg=document.querySelectorAll('.seg button');
+    if(seg.length>1)seg[1].innerHTML='Messages';
+  }
+}
+
+/* --------------------------------------------------------------- production */
+/* Carte unique : le rendement de la GPAO (ce que montrait la carte « QR
+   rendement » de PilotPro) est ici, dans le même espace que le pointage. */
+let PROD={charge:false,res:null,err:''};
+const COUL={bon:'#19b27b',moyen:'#c4861a',faible:'#e04545'};
+const SEUIL_BON=85, SEUIL_MOYEN=60;   // mêmes seuils que lib/domain/rendement.ts
+const niv=p=>p==null?null:(p>=SEUIL_BON?'bon':p>=SEUIL_MOYEN?'moyen':'faible');
+const coul=p=>p==null?'#94a3b8':COUL[niv(p)];
+async function chargerProd(){
+  PROD.charge=true;
+  try{ PROD.res=await post('/rh/api/me/production',{pin:PIN}); }
+  catch(e){ PROD.err=lisible(e); }
+  if(ONGLET==='prod')render();
+}
+function vueProd(){
+  if(PROD.err)return '<div class="card err">'+esc(PROD.err)+'</div>';
+  if(!PROD.res)return '<div class="card center muted" style="padding:34px 18px">Chargement de votre production…</div>';
+  const r=PROD.res;
+  if(!r.trouve)return '<div class="card center" style="padding:34px 18px"><div style="font-size:34px">⏳</div>'+
+    '<p class="muted">Aucune production enregistrée pour le moment.<br>Revenez après la saisie de votre première heure en chaîne.</p></div>';
+  const dc=s=>/^\d{4}-\d{2}-\d{2}$/.test(s)?s.slice(8,10)+'/'+s.slice(5,7):s;
+  const df=s=>new Date(s+'T12:00').toLocaleDateString('fr-FR',{weekday:'long',day:'numeric',month:'long'});
+  let h='<div class="card center"><div class="muted" style="font-size:11px;text-transform:uppercase;letter-spacing:.08em;font-weight:700">Mon rendement — 30 derniers jours</div>'+
+    '<div style="font-size:54px;font-weight:900;color:'+coul(r.general)+'">'+(r.general==null?'—':r.general+'%')+'</div>'+
+    '<div class="muted" style="font-size:12px">du '+dc(r.periode.from)+' au '+dc(r.periode.to)+' · '+r.periode.jours+' journée'+(r.periode.jours>1?'s':'')+' travaillée'+(r.periode.jours>1?'s':'')+'</div>'+
+    '<div style="margin-top:8px;font-size:13px">Ce mois-ci : <b>'+(r.mois.rendement==null?'—':r.mois.rendement+'%')+'</b>'+(r.poste?' · '+esc(r.poste):'')+'</div></div>';
+  if(r.dernier){
+    h+='<div class="card"><h2 style="text-transform:capitalize">'+esc(df(r.dernier.date))+
+      (r.dernier.rendement!=null?' <span style="color:'+coul(r.dernier.rendement)+'">'+r.dernier.rendement+'%</span>':'')+'</h2>'+
+      '<div style="display:flex;align-items:flex-end;gap:5px;height:110px;margin-top:8px">'+
+      r.dernier.barres.map(b=>{const hh=b.pct==null?0:Math.max(4,Math.min(100,b.pct));
+        return '<div style="flex:1;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;gap:3px;height:100%">'+
+          '<span style="font-size:10px" class="muted">'+(b.pct==null?'':b.pct+'%')+'</span>'+
+          '<span style="width:100%;height:'+hh+'%;min-height:3px;border-radius:3px 3px 0 0;background:'+(b.pct==null?'#cbd5e1':coul(b.pct))+'"></span>'+
+          '<span style="font-size:10px" class="muted">'+esc(b.col)+'</span></div>'}).join('')+'</div>'+
+      '<div class="note">Pièces du jour : <b>'+r.dernier.pieces+'</b> · Retouches : <b>'+r.dernier.retouches+'</b></div></div>';
+  }
+  h+='<div class="card"><h2>Historique</h2><table><tbody>'+
+    r.jours.slice().reverse().slice(0,20).map(j=>'<tr><td style="text-transform:capitalize">'+esc(df(j.date))+'</td>'+
+      '<td class="mono muted" style="text-align:right">'+j.pieces+' pcs</td>'+
+      '<td class="mono" style="text-align:right;font-weight:800;color:'+coul(j.rendement)+'">'+(j.rendement==null?'—':j.rendement+'%')+'</td></tr>').join('')+
+    '</tbody></table></div>';
+  return h;
+}
+
+/* ------------------------------------------------------------------ sondages */
+function vueVotes(){
+  const votes=DATA.votes||[];
+  if(!votes.length)return '<div class="card center muted" style="padding:34px 18px">Aucun sondage en cours.</div>';
+  return votes.map(v=>{
+    const tot=(v.resultats||[]).reduce((s,x)=>s+x,0);
+    const montre=v.vote||v.ferme;
+    return '<div class="card"><h2>'+esc(v.question)+'</h2>'+
+      (v.ferme?'<div class="note" style="margin-top:-6px;margin-bottom:10px">Sondage clos</div>':'')+
+      (v.options||[]).map((o,i)=>{
+        if(montre){
+          const n=(v.resultats||[])[i]||0;const p=tot?Math.round(n/tot*100):0;
+          return '<div class="vote-opt'+(v.monChoix===i?' mien':'')+'" style="cursor:default">'+
+            '<div style="display:flex;justify-content:space-between"><span>'+esc(o)+'</span><b>'+p+'%</b></div>'+
+            '<div class="bar"><i style="width:'+p+'%"></i></div></div>';
+        }
+        return '<button class="vote-opt" onclick="voter(\''+esc(v.id)+'\','+i+')">'+esc(o)+'</button>';
+      }).join('')+
+      (montre?'<div class="note">'+tot+' réponse(s)'+(v.vote?' · vous avez répondu':'')+'</div>'
+        :'<div class="note">Choisissez une réponse. Vous ne pourrez pas la modifier.</div>')+
+      '</div>';
+  }).join('');
+}
+async function voter(id,choix){
+  const v=(DATA.votes||[]).find(x=>x.id===id);if(!v)return;
+  if(!confirm('Confirmer votre réponse : « '+v.options[choix]+' » ?\n\nElle ne pourra pas être modifiée.'))return;
+  try{
+    const d=await post('/rh/api/me/vote',{id,choix});
+    v.vote=true;v.resultats=d.resultats;v.monChoix=choix;
+    render();toast('Merci, votre réponse est enregistrée');
+  }catch(e){toast(lisible(e));}
+}
+
+/* ------------------------------------------------------------- installation */
+let promptInstall=null;
+window.addEventListener('beforeinstallprompt',e=>{
+  e.preventDefault();promptInstall=e;
+  try{ if(localStorage.getItem('pilotrh_noinstall'))return; }catch(x){}
+  document.getElementById('install').classList.add('on');
+});
+document.getElementById('btnInstall').onclick=async()=>{
+  document.getElementById('install').classList.remove('on');
+  if(promptInstall){promptInstall.prompt();promptInstall=null}
+};
+document.getElementById('btnInstallX').onclick=()=>{
+  document.getElementById('install').classList.remove('on');
+  try{localStorage.setItem('pilotrh_noinstall','1')}catch(e){}
+};
+/* Le service worker est enregistré depuis la RACINE : déposé sous /assets/, sa
+   portée se limitait à /assets/ et il n'interceptait donc jamais /moi — ni
+   démarrage hors ligne, ni installation proposée de façon fiable. On supprime
+   au passage l'ancien enregistrement resté sur les téléphones déjà équipés. */
+if('serviceWorker' in navigator){
+  navigator.serviceWorker.getRegistrations().then(rs=>{
+    rs.forEach(r=>{ if(r.scope.indexOf('/assets/')>=0) r.unregister().catch(()=>{}) });
+  }).catch(()=>{});
+  /* Dans PilotPro, l'espace est à /moi : le service worker n'y contrôle que
+     /moi (jamais les écrans de PilotPro). */
+  navigator.serviceWorker.register('/rh-pub/sw.js',{scope:'/moi'}).catch(()=>{});
+}
+
+/* ------------------------------------------------------- réseau intermittent */
+/* Dans l'atelier, le réseau tombe régulièrement. Plutôt qu'un message d'erreur
+   sec, on signale l'état et on recharge tout seul dès que la connexion revient. */
+const banHors=document.getElementById('hors');
+function majReseau(){
+  banHors.classList.toggle('on', navigator.onLine===false);
+}
+window.addEventListener('online',()=>{
+  majReseau();
+  /* si la première ouverture avait échoué, on retente ; sinon on rafraîchit le mois */
+  if(DATA) loadMonth(DATA.mois); else init();
+});
+window.addEventListener('offline',majReseau);
+
+/* iOS ne déclenche jamais beforeinstallprompt : on explique le geste à faire,
+   au lieu de laisser croire que l'installation n'existe pas sur iPhone. */
+function aideInstalliOS(){
+  const iOS=/iphone|ipad|ipod/i.test(navigator.userAgent);
+  const deja=window.navigator.standalone===true||
+             (window.matchMedia&&window.matchMedia('(display-mode: standalone)').matches);
+  if(!iOS||deja)return;
+  try{ if(localStorage.getItem('pilotrh_noinstall'))return; }catch(x){}
+  const t=document.getElementById('installTxt');
+  if(t)t.textContent='Sur iPhone : bouton Partager, puis « Sur l’écran d’accueil ».';
+  const b=document.getElementById('btnInstall');
+  if(b)b.style.display='none';
+  document.getElementById('install').classList.add('on');
+}
+
+Object.assign(window,{loadMonth,setOnglet,voter,repondre,chargerAssi,assiPlage});
+
+async function init(){
+  if(!TOKEN){
+    app.innerHTML='<div class="card err">Lien invalide. Scannez votre QR code personnel, '+
+      'ou demandez-le au service RH.</div>';
+    return;
+  }
+  const res=await fetchMe('');
+  if(res.ok){DATA=res.data;DATA.settings=C.normalizeSettings(DATA.settings);ENGINE.invalidate();render()}
+  else if(res.need_pin)pinScreen('');
+  else if(res.status===429)pinScreen('Trop de tentatives. Patientez quelques minutes.');
+  else{
+    try{localStorage.removeItem('pilotrh_t')}catch(e){}
+    app.innerHTML='<div class="card err">Lien invalide ou expiré. Demandez un nouveau QR code au service RH.</div>';
+  }
+}
+majReseau();
+aideInstalliOS();
+init();
+</script>
+</body>
+</html>

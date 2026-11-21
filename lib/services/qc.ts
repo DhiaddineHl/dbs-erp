@@ -148,7 +148,8 @@ export type BaremeRow = {
   client: string;
   refs: string[];
   tailles: string[];
-  points: { id: number; ordre: number; label: string; tolerance: number; valeurs: Record<string, number> }[];
+  modeleCle: string | null;
+  points: { id: number; ordre: number; label: string; code: string; tolerance: number; tolMoins: number | null; valeurs: Record<string, number> }[];
 };
 
 const iso = (d: string | null) => d ?? "";
@@ -170,8 +171,9 @@ export async function listBaremes(): Promise<BaremeRow[]> {
     client: b.client,
     refs: b.refs,
     tailles: b.tailles,
+    modeleCle: b.modeleCle,
     points: (parBareme.get(b.id) ?? []).map((p) => ({
-      id: p.id, ordre: p.ordre, label: p.label, tolerance: p.tolerance, valeurs: p.valeurs,
+      id: p.id, ordre: p.ordre, label: p.label, code: p.code, tolerance: p.tolerance, tolMoins: p.tolMoins, valeurs: p.valeurs,
     })),
   }));
 }
@@ -528,7 +530,7 @@ export async function chargerBareme(inspectionId: number, baremeId: number, tail
   const nouvelles = bareme.points
     .filter((p) => p.valeurs[taille] != null && !deja.has(`${p.label}|${taille}`))
     .map((p) => ({
-      inspectionId, point: p.label, taille, spec: p.valeurs[taille], tolerance: p.tolerance, mesure: null,
+      inspectionId, point: p.label, taille, spec: p.valeurs[taille], tolerance: p.tolerance, tolMoins: p.tolMoins, mesure: null,
     }));
   if (nouvelles.length) await db.insert(qcMesure).values(nouvelles);
   return nouvelles.length;

@@ -66,8 +66,8 @@ export function buildFactureDocHTML(d: FactureForm): string {
 
   return `<div class="facture-doc"><div class="facture-stripe"></div><div class="facture-body">
     <div class="facture-header"><div class="facture-emetteur">
-      <div class="company">STE DBS FASHION</div>
-      <p>Diar Ben Salem - Beni Khiar 8060 - Nabeul, Tunisie<br>MF : 1802841E/A/M/000 — Tél : 20 210 211</p></div>
+      <div class="company">STE TWIN TEX</div>
+      <p>Av Hedi Chaker - Somaa, Tunisie<br>MF : 1736577 K/A/M/000</p></div>
       <div class="facture-badge"><div class="num">${esc(d.typeDoc)} N° ${esc(d.num || "—")}</div><div class="date">Le ${fdate(
     d.date,
   )}</div><div style="font-size:9px;opacity:.6;margin-top:3px">${esc(d.incoterm)}</div></div></div>
@@ -103,7 +103,7 @@ export function buildFactureDocHTML(d: FactureForm): string {
 function reportHeader(titre: string, periode: string) {
   return (
     `<div style="display:flex;justify-content:space-between;align-items:flex-start">` +
-    `<div><h1>DBS FASHION</h1><div class="r-sub">Diar Ben Salem - Beni Khiar 8060 - Nabeul — MF : 1802841E/A/M/000</div></div>` +
+    `<div><h1>TWIN TEX</h1><div class="r-sub">Av Hedi Chaker - Somaa — MF : 1736577 K/A/M/000</div></div>` +
     `<div style="text-align:right;font-size:10px;color:#6B7589">Édité le ${fdate(
       new Date().toISOString().split("T")[0],
     )}</div></div>` +
@@ -114,7 +114,7 @@ function reportHeader(titre: string, periode: string) {
   );
 }
 const reportFooter = () =>
-  `<div class="r-foot"><span>DBS Fashion — Document interne de gestion</span><span>Facturation export HT en euros</span></div>`;
+  `<div class="r-foot"><span>Twin Tex — Document interne de gestion</span><span>Facturation export HT en euros</span></div>`;
 
 /** Rapport imprimable sur une PÉRIODE (lib/domain/periode) : exercice, mois,
  * trimestre, du… au…. Le libellé de la période est imprimé en tête, pour que

@@ -1,4 +1,5 @@
 import "server-only";
+import { transfererRh } from "@/lib/rh/employes";
 import { eq, inArray } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { journee, ouvriere, personnel, personnelFusion } from "@/lib/db/schema";
@@ -107,6 +108,10 @@ export async function reparerIdentites(appliquer: boolean, opts: Options = {}): 
         if (redirection.size) {
           // Mémoire des fusions : les journées anciennes suivront la fiche gardée.
           await memoriserFusions(tx, fiches.filter((f) => redirection.has(f.id)), redirection);
+          // l'identité RH (pointage, carte, code) suit la fiche gardée
+          const parGarde = new Map<number, number[]>();
+          for (const [a, g] of redirection) parGarde.set(g, [...(parGarde.get(g) ?? []), a]);
+          for (const [g, abs] of parGarde) await transfererRh(tx, g, abs);
           await tx.delete(personnel).where(inArray(personnel.id, [...redirection.keys()]));
         }
         fiches = fiches.filter((f) => !redirection.has(f.id));
@@ -278,6 +283,8 @@ export async function fusionnerFiches(gardeId: number, autresIds: number[]): Pro
         .where(eq(journee.id, j.id));
     }
     await memoriserFusions(tx, absorbees, new Map([...ids].map((id) => [id, gardeId])));
+    // l'identité RH (pointage, carte, code) suit la fiche gardée
+    await transfererRh(tx, gardeId, [...ids]);
     await tx.delete(personnel).where(inArray(personnel.id, [...ids]));
   });
   const bilan = await reparerIdentites(true);

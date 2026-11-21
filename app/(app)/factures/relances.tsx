@@ -175,7 +175,7 @@ function Kpi({ label, valeur, classe }: { label: string; valeur: string; classe?
  * avec la réserve d'usage si le règlement s'est croisé avec l'envoi. */
 function construireEmail(client: string, factures: EncaissementRow[], compte: string) {
   const echues = factures.some((f) => (f.joursRetard ?? 0) > 0);
-  const sujet = `${echues ? "Relance — factures échues" : "Rappel d'échéance"} — DBS FASHION`;
+  const sujet = `${echues ? "Relance — factures échues" : "Rappel d'échéance"} — TWIN TEX`;
 
   const lignes = factures
     .map(
@@ -202,8 +202,8 @@ function construireEmail(client: string, factures: EncaissementRow[], compte: st
     "En cas de règlement déjà intervenu, nous vous prions de ne pas tenir compte de ce message.",
     "",
     "Cordialement,",
-    "Service Comptabilité — STE DBS FASHION",
-    "Diar Ben Salem, Beni Khiar, Nabeul — Tunisie",
+    "Service Comptabilité — STE TWIN TEX",
+    "Av Hedi Chaker, Somaa — Tunisie · MF 1736577 K/A/M/000",
   ].join("\n");
 
   return { sujet, corps, client };

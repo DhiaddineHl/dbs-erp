@@ -14,7 +14,7 @@ import { getPlan } from "@/lib/services/plan-coupe";
  * « Façonnier » écrit sur le document est TOUJOURS l'usine (jamais un
  * atelier extérieur) : c'est nous, le façonnier du client. */
 
-export const FACONNIER_DOCUMENT = "STE DBS FASHION";
+export const FACONNIER_DOCUMENT = "STE TWIN TEX";
 
 export async function donneesPvClient(numero: string): Promise<pv.DonneesPvClient | null> {
   const f = await lireFiche(numero);

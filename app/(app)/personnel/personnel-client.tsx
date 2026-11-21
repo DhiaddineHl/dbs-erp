@@ -42,12 +42,15 @@ export function PersonnelClient({
   saisies,
   chaines,
   peutSaisir,
+  presences = {},
 }: {
   personnes: PersonneRow[];
   ouvrieres: OuvriereRow[];
   saisies: NomSaisi[];
   chaines: ChaineChoix[];
   peutSaisir: boolean;
+  /** Pointage du jour (module RH), par identifiant du registre. */
+  presences?: Record<string, { libelle: string; statut: string; entree: string; retard: number }>;
 }) {
   const [onglet, setOnglet] = useState<Onglet>("registre");
   const [q, setQ] = useState("");
@@ -161,13 +164,14 @@ export function PersonnelClient({
                   <th className="px-3 py-2 text-left">Chaînes</th>
                   <th className="px-3 py-2 text-left">Entrée</th>
                   <th className="px-3 py-2 text-left">Statut</th>
+                  <th className="px-3 py-2 text-left" title="Lu sur la pointeuse (module RH)">Pointage du jour</th>
                   <th className="px-3 py-2 text-right">Actions</th>
                 </tr>
               </thead>
               <tbody>
                 {filtrees.length === 0 ? (
                   <tr>
-                    <td colSpan={8} className="py-10 text-center text-muted-foreground">
+                    <td colSpan={9} className="py-10 text-center text-muted-foreground">
                       Aucune personne.
                     </td>
                   </tr>
@@ -225,6 +229,9 @@ export function PersonnelClient({
                             {STATUTS_PERSONNEL[p.statut as StatutPersonnel]?.label ?? p.statut}
                           </StatusBadge>
                         )}
+                      </td>
+                      <td className="px-3 py-2">
+                        <PointageJour p={presences[String(p.id)]} />
                       </td>
                       <td className="px-3 py-2">
                         {peutSaisir && (
@@ -468,5 +475,20 @@ function DialogPersonne({ onFermer }: { onFermer: () => void }) {
         </DialogFooter>
       </DialogContent>
     </Dialog>
+  );
+}
+
+const TON_POINTAGE: Record<string, string> = {
+  present: "#256e46", late: "#8a6215", absent: "#a4331f", leave: "#3d52a8", mission: "#68489a", autorisation: "#3d52a8", ferie: "#0d6a6a",
+};
+
+function PointageJour({ p }: { p?: { libelle: string; statut: string; entree: string; retard: number } }) {
+  if (!p) return <span className="text-[11px] text-muted-foreground">—</span>;
+  return (
+    <span className="text-[11px] font-semibold" style={{ color: TON_POINTAGE[p.statut] ?? "#64748b" }}>
+      ● {p.libelle}
+      {p.retard > 0 && ` +${p.retard} min`}
+      {p.entree && <span className="font-normal text-muted-foreground"> {p.entree}</span>}
+    </span>
   );
 }

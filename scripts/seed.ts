@@ -85,9 +85,9 @@ const pool = new Pool({ connectionString: process.env.DATABASE_URL });
 const db = drizzle(pool, { schema, casing: "snake_case" });
 
 const DEFAULT_USERS = [
-  { email: "admin@dbs.local", password: "admin123", name: "Administrateur", role: "admin" },
-  { email: "resp@dbs.local", password: "resp123", name: "Responsable Prod.", role: "resp" },
-  { email: "dbs@dbs.local", password: "dbs123", name: "Chef DBS", role: "chef" },
+  { email: "admin@twintex.local", password: "admin123", name: "Administrateur", role: "admin" },
+  { email: "resp@twintex.local", password: "resp123", name: "Responsable Prod.", role: "resp" },
+  { email: "chef@twintex.local", password: "chef123", name: "Chef d'atelier", role: "chef" },
 ] as const;
 
 async function seedPermissions() {
@@ -142,7 +142,7 @@ async function seedUsers() {
       password: await hashPassword(u.password),
     });
   }
-  console.log(`  ✓ ${DEFAULT_USERS.length} default users (admin@dbs.local / admin123, …)`);
+  console.log(`  ✓ ${DEFAULT_USERS.length} default users (admin@twintex.local / admin123, …)`);
 }
 
 async function seedFacturation() {
@@ -482,15 +482,20 @@ async function main() {
   console.log("Seeding database…");
   await seedPermissions();
   await seedUsers();
-  await seedFacturation();
-  await seedGpao();
-  await seedReferentiel();
-  await seedCommandes();
-  await seedBaremes();
-  await seedFinance();
-  await seedGrandLivre();
-  await seedAval();
-  await seedAtelier();
+  // Twin Tex démarre avec une base VIERGE : seuls les rôles, droits et comptes
+  // de départ sont créés. Les jeux de données de démonstration (factures,
+  // commandes, personnel, barèmes…) ne sont pas chargés.
+  if (process.env.SEED_DEMO === "1") {
+    await seedFacturation();
+    await seedGpao();
+    await seedReferentiel();
+    await seedCommandes();
+    await seedBaremes();
+    await seedFinance();
+    await seedGrandLivre();
+    await seedAval();
+    await seedAtelier();
+  }
   console.log("Done.");
   await pool.end();
 }

@@ -12,6 +12,7 @@ import {
   Tags,
   PencilRuler,
   Landmark,
+  FileStack,
   ClipboardList as ClipboardListIcon,
   CalendarDays,
   Factory,
@@ -33,6 +34,7 @@ import {
   MessageCircle,
   Globe,
   Truck,
+  Clock,
 } from "lucide-react";
 
 export type NavItem = {
@@ -85,6 +87,7 @@ export const NAV_STRUCTURE: NavGroup[] = [
     stage: 2,
     items: [
       { id: "dt", label: "Direction Technique", href: "/dt", icon: Landmark },
+      { id: "modeles", label: "Fiches modèles", href: "/modeles", icon: FileStack },
       { id: "modelisme", label: "Bureau Modélisme", href: "/modelisme", icon: PencilRuler },
       { id: "nomen", label: "Nomenclature", href: "/nomen", icon: ClipboardListIcon },
       { id: "magtissu", label: "Magasin Tissu", href: "/magtissu", icon: Layers },
@@ -119,6 +122,12 @@ export const NAV_STRUCTURE: NavGroup[] = [
        * l'adresse /br y redirige, le droit « br » donne toujours accès. */
       { id: "br", label: "Réception ST", href: "/magasin?onglet=receptions", icon: PackageCheck, masque: true },
     ],
+  },
+  {
+    /* Ex-PilotRH, fusionné : pointage, absences, retards, congés, paie,
+     * discipline, notes de service. Mêmes fiches que « Personnel ». */
+    label: "Ressources humaines",
+    items: [{ id: "rh", label: "RH · Pointage & paie", href: "/rh", icon: Clock }],
   },
   {
     label: "5 · Magasin & Export",
@@ -165,6 +174,7 @@ const SUBTITLES: Record<string, string> = {
   facon: "Référentiel des façonniers",
   portails: "Liens et QR des clients et des sous-traitants",
   dt: "Tête de série, OK production et feu vert de lancement",
+  modeles: "Dossiers techniques clients importés : nomenclature, mesures, vigilance",
   modelisme: "Patronage et tirage des tracés avant coupe",
   nomen: "Consommations tissu et besoins par commande",
   magtissu: "Réception, métrage et contrôle du tissu",
@@ -184,6 +194,7 @@ const SUBTITLES: Record<string, string> = {
   suivi_st: "Déclarations des ateliers, livraisons à valider, rapports de coupe",
   prevexport: "Échéancier des exports et statut logistique",
   personnel: "Registre de l'atelier, matricules et rattachement aux chaînes",
+  rh: "Pointage, présences, absences, retards, congés, paie, discipline et notes de service",
   operations: "Catalogue des opérations et temps standards",
   qrouv: "QR de rendement par ouvrière, imprimables",
   journal: "Qui a fait quoi, et quand",

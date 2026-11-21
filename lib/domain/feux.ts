@@ -58,7 +58,7 @@ export type LigneFourniture = {
   qtePrevue: number;
   qteRecue: number;
   unite: string;
-  /** client (fourni par le client) | dbs (acheté par DBS, CMT). */
+  /** client (fourni par le client) | dbs (acheté par Twin Tex, CMT). */
   origine?: string;
   fournisseur?: string;
   /** Ligne calculée par la nomenclature du modèle. */

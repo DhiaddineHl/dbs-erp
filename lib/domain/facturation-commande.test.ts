@@ -18,7 +18,7 @@ const cmd = (p: Partial<CommandeAFacturer> = {}): CommandeAFacturer => ({
   couleur: "Blanc",
   note: "",
   client: "LAURENCE BRAS",
-  faconnier: "TWINTEX",
+  faconnier: "SAJ",
   chaineId: null,
   qte: 800,
   factureQte: 0,
@@ -78,19 +78,19 @@ test("le montant de ligne est arrondi au centime", () => {
 /* ─────────── coût de production ─────────── */
 
 test("sous-traitance : le coût est le prix façon", () => {
-  const b = preparerFacturation(cmd({ faconnier: "TWINTEX" }), { qte: 10, pu: 12.5 });
-  assert.deepEqual(b?.cout, { lieu: "faconnier", faconnier: "TWINTEX", cout: 4.2 });
+  const b = preparerFacturation(cmd({ faconnier: "SAJ" }), { qte: 10, pu: 12.5 });
+  assert.deepEqual(b?.cout, { lieu: "faconnier", faconnier: "SAJ", cout: 4.2 });
 });
 
-test("DBS est l'atelier : le coût est le prix de vente, pas le prix façon", () => {
-  const b = preparerFacturation(cmd({ faconnier: "DBS" }), { qte: 10, pu: 12.5 });
+test("TWINTEX est l atelier : le coût est le prix de vente, pas le prix façon", () => {
+  const b = preparerFacturation(cmd({ faconnier: "TWINTEX" }), { qte: 10, pu: 12.5 });
   assert.deepEqual(b?.cout, { lieu: "interne", faconnier: "", cout: 12.5 });
 });
 
 test("façonnier vide ou chaîne interne comptent comme interne", () => {
   assert.equal(preparerFacturation(cmd({ faconnier: "" }), { qte: 1, pu: 9 })?.cout.lieu, "interne");
   assert.equal(
-    preparerFacturation(cmd({ faconnier: "TWINTEX", chaineId: 3 }), { qte: 1, pu: 9 })?.cout.lieu,
+    preparerFacturation(cmd({ faconnier: "SAJ", chaineId: 3 }), { qte: 1, pu: 9 })?.cout.lieu,
     "interne",
   );
 });
@@ -110,7 +110,7 @@ const coutLigne = (p: Partial<LigneCoutFacture> = {}): LigneCoutFacture => ({
   modele: "CARITA",
   ref: "SH019",
   lieu: "faconnier",
-  faconnier: "TWINTEX",
+  faconnier: "SAJ",
   cout: 4.2,
   ...p,
 });
@@ -121,7 +121,7 @@ const faconnable = (p: Partial<CommandeFaconnable> = {}): CommandeFaconnable => 
   client: "LAURENCE BRAS",
   modele: "CARITA",
   refArticle: "SH019",
-  faconnier: "TWINTEX",
+  faconnier: "SAJ",
   chaineId: null,
   prixFacon: 4.2,
   archived: false,
@@ -147,7 +147,7 @@ test("un écart d'un centime est ignoré — c'est un arrondi", () => {
 test("la production interne n'est jamais comparée", () => {
   const d = comparerPrixFacon(
     [coutLigne({ lieu: "interne", cout: 12.5 })],
-    [faconnable({ faconnier: "DBS", prixFacon: 0 })],
+    [faconnable({ faconnier: "TWINTEX", prixFacon: 0 })],
   );
   assert.deepEqual(d, []);
 });

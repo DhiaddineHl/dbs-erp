@@ -4,14 +4,14 @@
  * quelques clients en CMT, DBS en achète une partie. D'où l'ORIGINE sur chaque
  * ligne : un manque ne se traite pas pareil —
  *   - fourni client → demande de complément au client ;
- *   - acheté DBS    → liste d'achat, regroupée par fournisseur.
+ *   - acheté Twin Tex    → liste d'achat, regroupée par fournisseur.
  * Tout est en quantités : pas de valeur (la matière n'est pas à DBS). */
 
 export type OrigineFourniture = "client" | "dbs";
 
 export const ORIGINES_FOURNITURE: { value: OrigineFourniture; label: string; court: string }[] = [
   { value: "client", label: "Fourni par le client", court: "Client" },
-  { value: "dbs", label: "Acheté par DBS (CMT)", court: "DBS" },
+  { value: "dbs", label: "Acheté par Twin Tex (CMT)", court: "Twin Tex" },
 ];
 export const origineFourniture = (v: string): OrigineFourniture => (v === "dbs" ? "dbs" : "client");
 
@@ -37,8 +37,31 @@ const UNITES_ENTIERES = new Set(["pcs", "pc", "u", "unite", "unité", "unites", 
  * pas un demi-bouton ; au centième pour une unité continue (m, kg). */
 export function prevuNomenclature(qteParPiece: number, pieces: number, cassePct: number, unite = "pcs"): number {
   const brut = Math.max(0, qteParPiece) * Math.max(0, pieces) * (1 + Math.max(0, cassePct) / 100);
-  if (UNITES_ENTIERES.has(sansAccents(unite).toLowerCase().trim())) return Math.ceil(brut - 1e-9);
-  return Math.ceil(brut * 100 - 1e-9) / 100;
+  // « + 0 » : jamais de « -0 » affiché pour une commande sans pièces
+  if (UNITES_ENTIERES.has(sansAccents(unite).toLowerCase().trim())) return Math.max(0, Math.ceil(brut - 1e-9)) + 0;
+  return Math.max(0, Math.ceil(brut * 100 - 1e-9) / 100) + 0;
+}
+
+/** Besoin quand la consommation dépend de la taille (dossier technique) :
+ * Σ pièces(taille) × conso(taille), une taille absente de la nomenclature
+ * prenant la consommation générale. Sans grille de tailles sur la commande,
+ * on retombe sur la consommation générale × pièces. */
+export function prevuNomenclatureParTaille(
+  n: { qteParPiece: number; qteParTaille?: Record<string, number> | null; cassePct: number; unite: string },
+  pieces: number,
+  piecesParTaille: Record<string, number>,
+): number {
+  const grille = Object.entries(piecesParTaille).filter(([, q]) => q > 0);
+  const parTaille = n.qteParTaille && Object.keys(n.qteParTaille).length ? n.qteParTaille : null;
+  if (!parTaille || !grille.length) return prevuNomenclature(n.qteParPiece, pieces, n.cassePct, n.unite);
+  const norme = (t: string) => sansAccents(t).toUpperCase().replace(/\s+/g, "");
+  const conso = new Map(Object.entries(parTaille).map(([t, q]) => [norme(t), q]));
+  const couvert = grille.reduce((a, [, q]) => a + q, 0);
+  // pièces hors grille (groupe sans tailles) : consommation générale
+  const reste = Math.max(0, pieces - couvert);
+  let equivalent = reste * Math.max(0, n.qteParPiece);
+  for (const [t, q] of grille) equivalent += q * Math.max(0, conso.get(norme(t)) ?? n.qteParPiece);
+  return prevuNomenclature(equivalent, 1, n.cassePct, n.unite);
 }
 
 export const resteLigne = (l: { qtePrevue: number; qteRecue: number }) => Math.max(0, l.qtePrevue - l.qteRecue);

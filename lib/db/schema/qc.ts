@@ -100,6 +100,7 @@ export const qcMesure = pgTable(
     taille: text().notNull().default(""),
     spec: doublePrecision(),
     tolerance: doublePrecision(),
+    tolMoins: doublePrecision(),
     /** null tant que la mesure n'a pas été relevée. */
     mesure: doublePrecision(),
     createdAt: timestamp().notNull().defaultNow(),
@@ -184,6 +185,10 @@ export const qcBareme = pgTable("qc_bareme", {
   refs: jsonb().$type<string[]>().notNull().default([]),
   /** Tailles de la grille, dans l'ordre d'affichage. */
   tailles: jsonb().$type<string[]>().notNull().default([]),
+  /** Barème issu d'un dossier technique validé : modèle et version. */
+  modeleCle: text(),
+  dtImportId: integer(),
+  tailleBase: text().notNull().default(""),
   createdAt: timestamp().notNull().defaultNow(),
 });
 
@@ -196,7 +201,11 @@ export const qcBaremePoint = pgTable(
       .references(() => qcBareme.id, { onDelete: "cascade" }),
     ordre: integer().notNull().default(0),
     label: text().notNull(),
+    /** Tolérance + (et ± si tolMoins est vide). */
     tolerance: doublePrecision().notNull().default(0),
+    /** Tolérance − quand elle diffère de la tolérance + (valeur positive). */
+    tolMoins: doublePrecision(),
+    code: text().notNull().default(""),
     /** taille → valeur en cm */
     valeurs: jsonb().$type<Record<string, number>>().notNull().default({}),
   },
