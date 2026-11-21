@@ -65,7 +65,7 @@ export function QrOuvClient({
         <PageHeader
           icon={QrCode}
           title="QR rendement"
-          description="Chaque ouvrière scanne son QR et voit son rendement — horaire et général"
+          description="Carte unique : chaque ouvrière scanne son QR et, avec son code personnel, voit son rendement, son pointage, ses absences et ses messages"
           actions={<BoutonImprimer label="Imprimer tous les QR" />}
         />
       </div>
@@ -98,7 +98,7 @@ export function QrOuvClient({
               <Input
                 value={adresse}
                 onChange={(e) => setAdresse(e.target.value)}
-                placeholder="https://dbs-erp.exemple.com"
+                placeholder="https://pilotpro.exemple.com"
                 className="h-8 w-96 bg-card"
               />
               <Button
@@ -225,7 +225,7 @@ export function QrOuvClient({
                 >
                   {c.general === null ? "pas encore mesuré" : `${c.general} % · 30 j`}
                 </div>
-                <div className="no-print mt-1.5 text-[9.5px] text-muted-foreground">Scannez pour voir le rendement</div>
+                <div className="no-print mt-1.5 text-[9.5px] text-muted-foreground">Scannez : production, pointage, messages</div>
               </div>
             );
           })}

@@ -23,10 +23,13 @@ test("un fichier n'est effacé que si plus rien ne l'utilise", () => {
     "message.fichierHash",
     "commande.photoHash",
     "commandeDocument.fichierHash",
+    // dossiers techniques importés (Fiches modèles) : jamais effacés
+    "dtImport.hash",
+    "dtImportFichier.hash",
   ])
     assert.ok(verif.includes(ref), `la vérification doit regarder ${ref}`);
   const orph = m.slice(m.indexOf("async function orphelins"), m.indexOf("export async function effacerSiPlusUtilises"));
-  for (const ref of ["qcPhoto", "qcActionCorrective", "message", "commande.photoHash", "commandeDocument"])
+  for (const ref of ["qcPhoto", "qcActionCorrective", "message", "commande.photoHash", "commandeDocument", "dtImport.hash", "dtImportFichier.hash"])
     assert.ok(orph.includes(ref), `orphelins doit exclure ${ref}`);
   assert.match(orph, /2 \* 86_400_000/, "un fichier tout juste déposé n'est jamais orphelin");
   // Les fiches ne sont pas supprimées : elles restent à l'historique, marquées.

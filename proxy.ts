@@ -33,8 +33,14 @@ export const config = {
    * interne /portails (gestion des accès) reste, elle, derrière la connexion.
    *
    * Le manifeste aussi : le navigateur le télécharge SANS cookie, et une
-   * redirection vers /login empêcherait d'installer l'application. */
+   * redirection vers /login empêcherait d'installer l'application.
+   *
+   * Module RH (ex-PilotRH) : l'espace salarié `/moi` et ses fichiers
+   * (`/rh-pub/…`) sont publics pour la même raison que le portail — l'accès
+   * tient au jeton de la carte et au code personnel. L'API `/rh/api/…` contrôle
+   * elle-même chaque appel (session PilotPro, carte + code, ou clé de l'agent
+   * d'usine, qui n'a pas de cookie et ne doit pas être redirigé). */
   matcher: [
-    "/((?!login|portail/|portail$|api/auth|_next/static|_next/image|favicon.ico|manifest.webmanifest|.*\\.(?:png|jpg|jpeg|svg|ico|webp)$).*)",
+    "/((?!login|portail/|portail$|api/auth|api/me$|api/me/|moi$|rh-pub/|rh/api/|_next/static|_next/image|favicon.ico|manifest.webmanifest|.*\\.(?:png|jpg|jpeg|svg|ico|webp)$).*)",
   ],
 };

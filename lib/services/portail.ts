@@ -1,4 +1,5 @@
 import "server-only";
+import { estSalarieRh } from "@/lib/rh/employes";
 import { headers } from "next/headers";
 import { getSetting } from "@/lib/services/permissions";
 import { asc, eq } from "drizzle-orm";
@@ -177,6 +178,9 @@ export type CarteQr = {
   cle: string;
   chaines: string[];
   general: number | null;
+  /** Jeton de la carte de l'espace salarié (module RH), s'il existe : la
+   * carte imprimée d'ici est alors LA carte unique, la même que celle du RH. */
+  jetonRh: string | null;
 };
 
 /** Une carte par personne effectivement affectée à une chaîne : imprimer un QR
@@ -199,6 +203,7 @@ export async function cartesQr(): Promise<CarteQr[]> {
     par.set(p.id, {
       personnelId: p.id, nom: p.nom, matricule: p.matricule, poste: p.fonction,
       cle: p.portailCle, chaines: [chaineNom], general: null,
+      jetonRh: estSalarieRh(p) ? (((p.rh as Record<string, unknown>)?.token as string) ?? null) : null,
     });
   }
 

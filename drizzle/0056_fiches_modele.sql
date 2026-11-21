@@ -1,4 +1,4 @@
--- 0054 — Direction technique : fiches du modèle (fiche technique, fiche
+-- 0056 — Direction technique : fiches du modèle (fiche technique, fiche
 -- commentaire…) déposées sur chaque commande, consultables et imprimables par
 -- l'atelier sur son portail. Le fichier lui-même est dans la table fichier.
 CREATE TABLE "commande_document" (

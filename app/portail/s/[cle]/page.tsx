@@ -13,7 +13,7 @@ import { EcranPinSt, PortailSt } from "./portail-st";
 export const dynamic = "force-dynamic";
 
 export async function generateMetadata() {
-  return { title: "Espace atelier — DBS Fashion", robots: { index: false, follow: false } };
+  return { title: "Espace atelier — Twin Tex", robots: { index: false, follow: false } };
 }
 
 export default async function PortailStPage({ params }: { params: Promise<{ cle: string }> }) {

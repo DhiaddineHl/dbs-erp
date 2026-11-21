@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo, useState, useTransition } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Trash2 } from "lucide-react";
 import { toast } from "sonner";
@@ -84,7 +85,14 @@ function CarteModele({
   const piecesRef = m.commandes[0]?.pieces ?? 0;
   return (
     <SectionPanel
-      title={m.label}
+      title={
+        <span className="flex flex-wrap items-center gap-2">
+          {m.label}
+          <Link href={`/modeles/${encodeURIComponent(m.cle)}`} className="text-[11px] font-normal text-brand underline">
+            Fiche modèle · dossier technique
+          </Link>
+        </span>
+      }
       actions={
         <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-muted-foreground">
           {m.clients.map((c) => (
@@ -114,7 +122,7 @@ function CarteModele({
                 <th className="px-2 py-1.5 text-center">Unité</th>
                 <th className="px-2 py-1.5 text-center">Casse %</th>
                 <th className="px-2 py-1.5 text-left">Origine</th>
-                <th className="px-2 py-1.5 text-left">Fournisseur (si DBS)</th>
+                <th className="px-2 py-1.5 text-left">Fournisseur (si Twin Tex)</th>
                 <th className="px-2 py-1.5 text-right">Prévu pour {nb.format(piecesRef)} pcs</th>
                 <th className="w-8" />
               </tr>
@@ -124,6 +132,11 @@ function CarteModele({
                 <tr key={l.id} className="border-b last:border-0">
                   <td className="px-2 py-1">
                     <Champ valeur={l.designation} actif={peutSaisir} liste="catalogue-fournitures" onSave={(v) => A.majLigneNomenclature(l.id, "designation", v)} />
+                    {l.qteParTaille && (
+                      <div className="px-1 text-[10px] text-muted-foreground" title="Consommation selon la taille (dossier technique) : le prévu de chaque commande suit sa grille">
+                        selon la taille : {Object.entries(l.qteParTaille).map(([t, q]) => `${t} ${nb.format(q)}`).join(" · ")}
+                      </div>
+                    )}
                   </td>
                   <td className="w-24 px-2 py-1">
                     <Champ valeur={String(l.qteParPiece)} actif={peutSaisir} centre onSave={(v) => A.majLigneNomenclature(l.id, "qteParPiece", v)} />
@@ -143,7 +156,7 @@ function CarteModele({
                     >
                       {ORIGINES_FOURNITURE.map((o) => (
                         <option key={o.value} value={o.value}>
-                          {o.court === "Client" ? "Fourni client" : "Acheté DBS"}
+                          {o.court === "Client" ? "Fourni client" : "Acheté Twin Tex"}
                         </option>
                       ))}
                     </select>
@@ -221,7 +234,7 @@ function NouvelleLigne({ m, catalogue }: { m: ModeleNomenclature; catalogue: Cat
       <Input value={v.cassePct} onChange={(e) => set({ cassePct: e.target.value })} inputMode="decimal" className="h-8 w-16 bg-card" title="% de casse" />
       <select value={v.origine} onChange={(e) => set({ origine: e.target.value })} className="h-8 rounded-md border border-input bg-card px-1 text-xs">
         <option value="client">Fourni client</option>
-        <option value="dbs">Acheté DBS</option>
+        <option value="dbs">Acheté Twin Tex</option>
       </select>
       {v.origine === "dbs" && <Input value={v.fournisseur} onChange={(e) => set({ fournisseur: e.target.value })} placeholder="Fournisseur" className="h-8 w-36 bg-card" />}
       <Button

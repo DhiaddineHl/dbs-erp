@@ -589,7 +589,7 @@ function Marges({ store, onOpen }: { store: FactStore; onOpen: (f: Facture) => v
     <div className="page">
       <div className="info-box">
         <strong style={{ color: "var(--navy)" }}>Cliquez sur une facture pour l&apos;ouvrir</strong> et renseigner,
-        article par article : où la pièce a été fabriquée (<span className="tag tag-navy">Interne DBS</span> ou{" "}
+        article par article : où la pièce a été fabriquée (<span className="tag tag-navy">Interne Twin Tex</span> ou{" "}
         <span className="tag tag-gold">Façonnier</span>). Pour l&apos;<strong>interne</strong>, le coût prend
         automatiquement le prix de facturation (marge nulle) ; pour un <strong>façonnier</strong>, saisissez le prix de
         façon payé. <span className="mono">Marge = CA facturé − Fournitures − Σ(Qté × Coût/pièce)</span>
@@ -784,7 +784,7 @@ function Stats({ store }: { store: FactStore }) {
     <div className="page">
       <div className="kpi-grid" style={{ gridTemplateColumns: "repeat(3,1fr)" }}>
         <div className="kpi-card">
-          <div className="kpi-label">Production interne DBS</div>
+          <div className="kpi-label">Production interne Twin Tex</div>
           <div className="kpi-value" style={{ color: "var(--navy)" }}>
             {nb(agg.interne.ca)} €
           </div>
@@ -813,7 +813,7 @@ function Stats({ store }: { store: FactStore }) {
           <div className="chart-title">CA par lieu de production (articles renseignés)</div>
           {(
             [
-              ["Interne DBS", agg.interne.ca, "var(--navy)"],
+              ["Interne Twin Tex", agg.interne.ca, "var(--navy)"],
               ["Façonniers", agg.faconnier.ca, "var(--gold)"],
               ["Non renseigné", agg.nd.ca, "#C5C0B6"],
             ] as [string, number, string][]
@@ -908,7 +908,7 @@ function Stats({ store }: { store: FactStore }) {
             ) : (
               <tr>
                 <td colSpan={7} style={{ textAlign: "center", color: "var(--slate)", padding: 20 }}>
-                  Affectez vos articles à un façonnier (SAJ, KMZ, ANIRATEX, IDEAL, TWINTEX…) dans «Marges par facture»
+                  Affectez vos articles à un façonnier dans «Marges par facture»
                 </td>
               </tr>
             )}
@@ -1012,7 +1012,7 @@ function Rapports({ store, periode }: { store: FactStore; periode: Periode }) {
           <button
             className="btn btn-gold"
             disabled={!html}
-            onClick={() => printDocument(html, "report", "Rapport DBS Fashion")}
+            onClick={() => printDocument(html, "report", "Rapport Twin Tex")}
           >
             🖨 Imprimer / PDF
           </button>

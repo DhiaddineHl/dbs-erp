@@ -1,7 +1,7 @@
 import "server-only";
 import { and, eq, inArray, isNotNull, lt, notInArray, or, sql } from "drizzle-orm";
 import { db } from "@/lib/db";
-import { commande, commandeDocument, fichier, message, qcActionCorrective, qcInspection, qcPhoto } from "@/lib/db/schema";
+import { commande, commandeDocument, dtImport, dtImportFichier, fichier, message, qcActionCorrective, qcInspection, qcPhoto } from "@/lib/db/schema";
 import { effacerFichier } from "@/lib/services/fichiers";
 import { journaliser } from "@/lib/services/activite";
 
@@ -19,7 +19,11 @@ import { journaliser } from "@/lib/services/activite";
  * photo peut servir ailleurs (une autre commande en cours, la messagerie).
  *
  * Les chiffres (quantités, contrôles, mesures, défauts) restent : seuls les
- * fichiers partent. Tout est écrit au journal d'activité. */
+ * fichiers partent. Tout est écrit au journal d'activité.
+ *
+ * Les dossiers techniques importés (Fiches modèles) ne sont jamais touchés :
+ * ils appartiennent au MODÈLE, pas à une commande, et resservent à la
+ * prochaine commande du même modèle. */
 
 export type BilanMenage = { commandes: number; photos: number; fiches: number; fichiersEffaces: number; octets: number };
 
@@ -130,7 +134,7 @@ export async function libererEspaceArchives(): Promise<BilanMenage> {
 /** Fichiers que plus rien n'utilise : ni photo de modèle, ni contrôle
  * qualité, ni message, ni fiche du modèle (même retirée à la main — elle
  * reste consultable dans l'historique tant que la commande n'est pas
- * archivée). Déposés depuis plus de 2 jours : un fichier qui vient d'arriver
+ * archivée), ni dossier technique importé. Déposés depuis plus de 2 jours : un fichier qui vient d'arriver
  * peut attendre d'être rattaché. */
 async function orphelins(): Promise<string[]> {
   const avant = new Date(Date.now() - 2 * 86_400_000);
@@ -145,6 +149,8 @@ async function orphelins(): Promise<string[]> {
         sql`not exists (select 1 from ${message} where ${message.fichierHash} = ${fichier.hash})`,
         sql`not exists (select 1 from ${commande} where ${commande.photoHash} = ${fichier.hash})`,
         sql`not exists (select 1 from ${commandeDocument} where ${commandeDocument.fichierHash} = ${fichier.hash})`,
+        sql`not exists (select 1 from ${dtImport} where ${dtImport.hash} = ${fichier.hash})`,
+        sql`not exists (select 1 from ${dtImportFichier} where ${dtImportFichier.hash} = ${fichier.hash})`,
       ),
     );
   return rows.map((r) => r.h);
@@ -157,7 +163,7 @@ export async function effacerSiPlusUtilises(hashes: string[]): Promise<{ effaces
   const liste = [...new Set(hashes)];
   if (!liste.length) return { effaces: 0, octets: 0 };
   const archivees = db.select({ id: commande.id }).from(commande).where(eq(commande.archived, true));
-  const [encorePhotoQc, encoreAction, encoreMessage, encoreModele, encoreFiche, tailles] = await Promise.all([
+  const [encorePhotoQc, encoreAction, encoreMessage, encoreModele, encoreFiche, encoreDt, encoreDtPiece, tailles] = await Promise.all([
     db.select({ h: qcPhoto.hash }).from(qcPhoto).where(inArray(qcPhoto.hash, liste)),
     db
       .select({ a: qcActionCorrective.photoAvant, b: qcActionCorrective.photoApres })
@@ -169,6 +175,9 @@ export async function effacerSiPlusUtilises(hashes: string[]): Promise<{ effaces
       .select({ h: commandeDocument.fichierHash })
       .from(commandeDocument)
       .where(and(inArray(commandeDocument.fichierHash, liste), or(eq(commandeDocument.actif, true), notInArray(commandeDocument.commandeId, archivees)))),
+    // dossiers techniques importés : rattachés au modèle, toujours conservés
+    db.select({ h: dtImport.hash }).from(dtImport).where(inArray(dtImport.hash, liste)),
+    db.select({ h: dtImportFichier.hash }).from(dtImportFichier).where(inArray(dtImportFichier.hash, liste)),
     db.select({ h: fichier.hash, taille: fichier.taille }).from(fichier).where(inArray(fichier.hash, liste)),
   ]);
   const utilises = new Set<string>(
@@ -178,6 +187,8 @@ export async function effacerSiPlusUtilises(hashes: string[]): Promise<{ effaces
       ...encoreMessage.map((x) => x.h),
       ...encoreModele.map((x) => x.h),
       ...encoreFiche.map((x) => x.h),
+      ...encoreDt.map((x) => x.h),
+      ...encoreDtPiece.map((x) => x.h),
     ].filter((h): h is string => !!h),
   );
   const taille = new Map(tailles.map((t) => [t.h, t.taille]));

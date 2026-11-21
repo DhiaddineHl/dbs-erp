@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { PageHeader } from "@/components/shared/page-header";
 import { exigerModule, userRole } from "@/lib/auth/server";
 import { droitsDe } from "@/lib/domain/feux";
@@ -33,7 +34,18 @@ export async function PagePreparation({ ecran }: { ecran: EcranId }) {
 
   return (
     <>
-      <PageHeader icon={cfg.Icon} title={cfg.titre} description={cfg.sous} />
+      <PageHeader
+        icon={cfg.Icon}
+        title={cfg.titre}
+        description={cfg.sous}
+        actions={
+          ecran === "dt" ? (
+            <Link href="/modeles" className="rounded-md border px-2.5 py-1.5 text-xs font-semibold hover:bg-accent">
+              Fiches modèles · importer un dossier technique
+            </Link>
+          ) : undefined
+        }
+      />
       {ecran === "magfour" && <NavMagfour actif="/magfour" />}
       <EcranPreparation
         ecran={ecran}

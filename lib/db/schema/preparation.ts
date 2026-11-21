@@ -97,7 +97,7 @@ export const commandeFournitureLigne = pgTable(
     qtePrevue: doublePrecision().notNull().default(0),
     qteRecue: doublePrecision().notNull().default(0),
     unite: text().notNull().default("pcs"),
-    /** client = fourni par le client (CM) | dbs = acheté par DBS (CMT). */
+    /** client = fourni par le client (CM) | dbs = acheté par Twin Tex (CMT). */
     origine: text().notNull().default("client"),
     /** Fournisseur, pour une ligne achetée par DBS (liste d'achat). */
     fournisseur: text().notNull().default(""),
@@ -130,6 +130,18 @@ export const fournitureNomenclature = pgTable(
     origine: text().notNull().default("client"),
     fournisseur: text().notNull().default(""),
     ordre: integer().notNull().default(0),
+    /* ── renseignés par l'import du dossier technique ── */
+    /** Consommation par taille quand elle varie (sinon null : qteParPiece vaut
+     * pour toutes). Une taille absente prend qteParPiece. */
+    qteParTaille: jsonb().$type<Record<string, number>>(),
+    code: text().notNull().default(""),
+    reference: text().notNull().default(""),
+    couleur: text().notNull().default(""),
+    laize: doublePrecision(),
+    partie: text().notNull().default(""),
+    emplacement: text().notNull().default(""),
+    commentaire: text().notNull().default(""),
+    dtImportId: integer(),
     createdAt: timestamp().notNull().defaultNow(),
   },
   (t) => [index("fourniture_nomenclature_cle_idx").on(t.modeleCle)],

@@ -76,6 +76,12 @@ export async function supprimerPersonne(id: number) {
   if (n > 0) {
     throw new Error(`Cette personne a ${n} journée(s) de production : la supprimer ferait perdre son historique. Passez-la en « sortie », ou fusionnez-la avec sa vraie fiche.`);
   }
+  // Même règle pour le pointage du module RH (paie, absences, congés).
+  const { nbPointages } = await import("@/lib/rh/employes");
+  const np = await nbPointages(id);
+  if (np > 0) {
+    throw new Error(`Cette personne a ${np} journée(s) de pointage dans le module RH : la supprimer ferait perdre son historique de paie. Passez-la en « sortie ».`);
+  }
   await db.delete(personnel).where(eq(personnel.id, id));
 }
 

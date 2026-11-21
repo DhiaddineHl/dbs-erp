@@ -32,6 +32,14 @@ export const personnel = pgTable(
     /** Clé opaque du QR personnel. Le matricule n'est pas utilisé comme
      * adresse : il est devinable, et le portail est accessible sans compte. */
     portailCle: text().notNull().unique(),
+    /** Identifiant RH (« E001 ») : la clé du pointage. Nul tant que la
+     * personne n'a jamais été vue par le module RH ; attribué à la première
+     * ouverture du module (voir lib/rh/employes.ts). */
+    rhId: text().unique(),
+    /** Fiche RH complète (prénom, nom, poste, service, contrat, salaire,
+     * accès de l'espace salarié…), au format de PilotRH. Les champs communs
+     * — matricule, nom, statut, date d'entrée — restent dans leurs colonnes. */
+    rh: jsonb().$type<Record<string, unknown>>().notNull().default({}),
   },
   (t) => [index("personnel_statut_idx").on(t.statut)],
 );

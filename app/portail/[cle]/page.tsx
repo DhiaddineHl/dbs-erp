@@ -1,4 +1,8 @@
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
+import { eq } from "drizzle-orm";
+import { db } from "@/lib/db";
+import { personnel } from "@/lib/db/schema";
+import { estSalarieRh } from "@/lib/rh/employes";
 import { CLE_SEUIL_ALERTE, COULEUR_RENDEMENT, SEUIL_ALERTE_DEFAUT, niveau } from "@/lib/domain/rendement";
 import { getSetting } from "@/lib/services/permissions";
 import { rendementParCle } from "@/lib/services/portail";
@@ -22,11 +26,19 @@ const dateFr = (iso: string) =>
     : iso;
 
 export async function generateMetadata() {
-  return { title: "Mon rendement — DBS Fashion", robots: { index: false, follow: false } };
+  return { title: "Mon rendement — Twin Tex", robots: { index: false, follow: false } };
 }
 
 export default async function PortailPage({ params }: { params: Promise<{ cle: string }> }) {
   const { cle } = await params;
+  /* Carte unique : une personne suivie par le module RH a désormais un seul
+   * espace, /moi (pointage, absences, congés, messages ET production). Les
+   * cartes « rendement » déjà imprimées y mènent. Les fiches provisoires de la
+   * GPAO, qui n'ont pas de code personnel, gardent cette page. */
+  if (cle && cle.length <= 64) {
+    const [p] = await db.select({ rhId: personnel.rhId, matricule: personnel.matricule, rh: personnel.rh }).from(personnel).where(eq(personnel.portailCle, cle));
+    if (p && estSalarieRh(p)) redirect(`/moi?t=${encodeURIComponent(cle)}`);
+  }
   const [r, SEUIL_ALERTE] = await Promise.all([
     rendementParCle(cle),
     // Le seuil d'alerte réglé pour l'atelier — le même que celui de l'écran TV.
@@ -42,7 +54,7 @@ export default async function PortailPage({ params }: { params: Promise<{ cle: s
     <div className="min-h-screen bg-slate-900 px-4 py-6 text-white" style={{ colorScheme: "dark" }}>
       <div className="mx-auto max-w-md">
         <header className="mb-5">
-          <div className="text-[11px] uppercase tracking-widest text-white/50">DBS Fashion</div>
+          <div className="text-[11px] uppercase tracking-widest text-white/50">Twin Tex</div>
           <h1 className="text-2xl font-extrabold tracking-tight">{r.nom}</h1>
           <div className="text-[13px] text-white/60">
             Matricule {r.matricule}

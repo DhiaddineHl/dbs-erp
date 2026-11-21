@@ -38,7 +38,7 @@ const arrondi = (n: number) => Math.round(n * 100) / 100;
 export type Origine = "interne" | "faconnier" | "nonRenseigne";
 
 export const LIBELLES_ORIGINE: Record<Origine, string> = {
-  interne: "Interne DBS",
+  interne: "Interne Twin Tex",
   faconnier: "Façonniers",
   nonRenseigne: "Non renseigné",
 };
@@ -228,7 +228,7 @@ export type PartProduction = {
 export type RepartitionProduction = {
   parts: PartProduction[];
   total: number;
-  /** Part interne DBS, en pourcentage entier du total. */
+  /** Part interne Twin Tex, en pourcentage entier du total. */
   pctInterne: number;
 };
 
