@@ -322,6 +322,9 @@ tr.focus-row>td{background:var(--late-bg)!important;box-shadow:inset 0 0 0 1px v
   .modal-body{max-height:none}
   .overlay{padding:12px}
 }
+/* Intégré à PilotPro : le menu est celui de PilotPro (sous-liens de « RH »). */
+.integre .app{grid-template-columns:1fr}
+.integre .side,.integre .burger,.integre #scrim{display:none!important}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 @media print{.side,.topbar,.toast-wrap,#syncbar{display:none!important}.app{display:block;height:auto}.main{overflow:visible}}
 

@@ -2,10 +2,11 @@
 
 import Image from "next/image";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useSearchParams } from "next/navigation";
 import { NAV_STRUCTURE, entreeAutorisee } from "@/lib/nav";
 import { cn } from "@/lib/utils";
 import { useNonLus } from "@/components/messagerie/etat";
+import { useVuesRh } from "@/components/layout/rh-vues";
 
 const STAGE_COLOR: Record<number, string> = {
   1: "var(--s1)",
@@ -27,6 +28,8 @@ export function Sidebar({
   onNaviguer?: () => void;
 }) {
   const pathname = usePathname();
+  const vueCourante = useSearchParams().get("v") ?? "dashboard";
+  const vuesRh = useVuesRh();
   // Messagerie : pastille en direct (relevée par la veille), pas au chargement de page.
   const nonLus = useNonLus();
   const pastille = (id: string) => (id === "messagerie" ? nonLus : (badges[id] ?? 0));
@@ -72,10 +75,13 @@ export function Sidebar({
             {group.items.map((item) => {
               const active = pathname === item.href.split("?")[0];
               const Icon = item.icon;
+              const dedans = pathname === item.href || pathname.startsWith(`${item.href}/`);
+              const sousLiens = dedans ? (item.sousLiens ?? []).filter((s) => !vuesRh || vuesRh.includes(s.v)) : [];
               return (
+                <div key={item.id}>
                 <Link
-                  key={item.id}
                   href={item.href}
+                  aria-expanded={item.sousLiens ? dedans : undefined}
                   onClick={onNaviguer}
                   className={cn(
                     "flex items-center gap-3 border-l-[2.5px] border-transparent px-5 py-3 text-[13.5px] text-slate-400 transition-colors hover:bg-sidebar-accent hover:text-slate-200 lg:py-2 lg:text-[12.5px]",
@@ -96,6 +102,28 @@ export function Sidebar({
                     </span>
                   ) : null}
                 </Link>
+                {sousLiens.length > 0 && (
+                  <div className="pb-1">
+                    {sousLiens.map((s) => {
+                      const actif = vueCourante === s.v;
+                      return (
+                        <Link
+                          key={s.v}
+                          href={s.href}
+                          onClick={onNaviguer}
+                          aria-current={actif ? "page" : undefined}
+                          className={cn(
+                            "ml-[29px] flex items-center border-l border-sidebar-border py-2.5 pl-4 pr-5 text-[13px] text-slate-400 transition-colors hover:bg-sidebar-accent hover:text-slate-200 lg:py-1.5 lg:text-[12px]",
+                            actif && "border-l-brand font-semibold text-white",
+                          )}
+                        >
+                          <span className="truncate">{s.label}</span>
+                        </Link>
+                      );
+                    })}
+                  </div>
+                )}
+                </div>
               );
             })}
           </div>

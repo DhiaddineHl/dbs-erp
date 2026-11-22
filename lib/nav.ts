@@ -50,7 +50,29 @@ export type NavItem = {
    * l'entrée elle-même qui décide — sinon décocher « Magasin » ne fermait
    * rien tant que l'ancienne case « Réception ST » restait cochée. */
   aussi?: string[];
+  /** Écrans internes du module, affichés en sous-liens sous l'entrée quand
+   * on est dans le module. Mêmes droits que l'entrée elle-même. */
+  sousLiens?: SousLien[];
 };
+
+export type SousLien = { v: string; label: string; href: string };
+
+/** Écrans du module RH (application embarquée public/rh-app, routage par
+ * `#/<vue>`). Même liste et même ordre que le NAV de pilotrh-app.js. */
+export const RH_VUES: SousLien[] = [
+  ["dashboard", "Tableau de bord"],
+  ["presences", "Présences"],
+  ["rapports", "Rapports & paie"],
+  ["personnel", "Personnel"],
+  ["documents", "Documents"],
+  ["absences", "Absences"],
+  ["retards", "Retards"],
+  ["conges", "Congés & sorties"],
+  ["alertes", "Alertes"],
+  ["rse", "RSE & bien-être"],
+  ["assistant", "Assistant IA"],
+  ["parametres", "Sécurité & accès"],
+].map(([v, label]) => ({ v, label, href: `/rh?v=${v}` }));
 
 /** Un rôle voit (et ouvre) une entrée si sa case n'est pas décochée dans
  * Paramètres → Rôles. Une seule case par entrée : décocher ferme. */
@@ -129,7 +151,7 @@ export const NAV_STRUCTURE: NavGroup[] = [
     /* Ex-PilotRH, fusionné : pointage, absences, retards, congés, paie,
      * discipline, notes de service. Mêmes fiches que « Personnel ». */
     label: "Ressources humaines",
-    items: [{ id: "rh", label: "RH · Pointage & paie", href: "/rh", icon: Clock }],
+    items: [{ id: "rh", label: "RH · Pointage & paie", href: "/rh", icon: Clock, sousLiens: RH_VUES }],
   },
   {
     label: "5 · Magasin & Export",
