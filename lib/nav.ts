@@ -48,7 +48,35 @@ export type NavItem = {
   /** Modules fusionnés dans celui-ci : l'entrée reste visible pour un rôle qui
    * avait accès à l'un d'eux (ex. « Réception ST » → Magasin produits finis). */
   aussi?: string[];
+  /** Écrans internes du module, affichés en sous-liens sous l'entrée quand
+   * on est dans le module. Mêmes droits que l'entrée elle-même. */
+  sousLiens?: SousLien[];
 };
+
+export type SousLien = { v: string; label: string; href: string };
+
+/** Écrans du module RH (application embarquée public/rh-app, routage par
+ * `#/<vue>`). Même liste et même ordre que le menu de l'application RH :
+ * le NAV de pilotrh-app.js, plus les écrans que pilotrh-suivi.js
+ * (Corrections en masse, Assiduité) et pilotrh-discipline.js (Discipline)
+ * y insèrent au démarrage. */
+export const RH_VUES: SousLien[] = [
+  ["dashboard", "Tableau de bord"],
+  ["presences", "Présences"],
+  ["corrections", "Corrections en masse"],
+  ["rapports", "Rapports & paie"],
+  ["personnel", "Personnel"],
+  ["documents", "Documents"],
+  ["absences", "Absences"],
+  ["retards", "Retards"],
+  ["assiduite", "Assiduité"],
+  ["conges", "Congés & sorties"],
+  ["discipline", "Discipline"],
+  ["alertes", "Alertes"],
+  ["rse", "RSE & bien-être"],
+  ["assistant", "Assistant IA"],
+  ["parametres", "Sécurité & accès"],
+].map(([v, label]) => ({ v, label, href: `/rh?v=${v}` }));
 
 /** Un rôle voit une entrée s'il a son module, ou l'un des modules fusionnés dedans. */
 export const entreeAutorisee = (it: Pick<NavItem, "id" | "aussi">, modules: Record<string, boolean>) =>
@@ -127,7 +155,7 @@ export const NAV_STRUCTURE: NavGroup[] = [
     /* Ex-PilotRH, fusionné : pointage, absences, retards, congés, paie,
      * discipline, notes de service. Mêmes fiches que « Personnel ». */
     label: "Ressources humaines",
-    items: [{ id: "rh", label: "RH · Pointage & paie", href: "/rh", icon: Clock }],
+    items: [{ id: "rh", label: "RH · Pointage & paie", href: "/rh", icon: Clock, sousLiens: RH_VUES }],
   },
   {
     label: "5 · Magasin & Export",

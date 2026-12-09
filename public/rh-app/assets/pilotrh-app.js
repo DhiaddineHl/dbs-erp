@@ -341,6 +341,17 @@ function plagePourVue(v){
   }
 }
 
+/* Intégré à PilotPro (dans son cadre) : pas de menu propre — les écrans sont
+   des sous-liens de l'entrée « RH » du menu de PilotPro, qui pilote l'ancre. */
+const INTEGRE = (()=>{ try{ return window.self!==window.top && window.parent.location.origin===location.origin; }catch(e){ return false; } })();
+if(INTEGRE) document.documentElement.classList.add('integre');
+function vuesOuvertes(){
+  return NAV.filter(n=>n.v && !(n.v==='parametres'&&!can('settings')&&!can('users')) && !(n.roles&&!n.roles.includes(ME.role))).map(n=>n.v);
+}
+function annoncerVues(){
+  if(INTEGRE) try{ window.parent.postMessage({type:'rh-vues',vues:vuesOuvertes()},location.origin); }catch(e){}
+}
+
 function construireCoquille(){
   document.getElementById('app').innerHTML =
    '<aside class="side" id="side" aria-label="Navigation principale">'+
@@ -1031,12 +1042,17 @@ async function demarrer(){
   construireCoquille();
   try{ await charger(); }
   catch(e){ ecranErreur(e); return; }
+  annoncerVues();
+  const ouverte=v=>vuesOuvertes().includes(v);
   const h=(location.hash||'').replace('#/','');
-  if(h&&NAV.some(n=>n.v===h))VIEW=h;
+  if(h&&ouverte(h))VIEW=h;
+  // l'ancre suit toujours l'écran affiché (le menu de PilotPro s'y aligne)
+  if(location.hash!=='#/'+VIEW) history.replaceState(null,'','#/'+VIEW);
   await rendre();
   window.addEventListener('hashchange',()=>{
     const v=(location.hash||'').replace('#/','');
-    if(v&&v!==VIEW&&NAV.some(n=>n.v===v)){VIEW=v;rendre()}
+    if(v&&v!==VIEW&&ouverte(v)){VIEW=v;rendre()}
+    else if(v!==VIEW) location.hash='#/'+VIEW;
   });
 }
 window.demarrer=demarrer;
