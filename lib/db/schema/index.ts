@@ -13,3 +13,5 @@ export * from "./gpao";
 export * from "./messagerie";
 export * from "./paquet";
 export * from "./portail";
+export * from "./rh";
+export * from "./dossier-technique";

@@ -26,6 +26,9 @@ export const client = pgTable("client", {
   tva: text().notNull().default(""),
   adresse: text().notNull().default(""),
   livraison: text().notNull().default(""),
+  /** Matricule fiscal (clients tunisiens) et devise de facturation par défaut. */
+  mf: text().notNull().default(""),
+  devise: text().notNull().default(""),
 });
 
 export const faconnier = pgTable("faconnier", {

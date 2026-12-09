@@ -85,3 +85,31 @@ export async function reattribuerClientAction(num: string, type: string, clientK
     return fail(e);
   }
 }
+
+/* ─────────── clients (formulaire de facture) ─────────── */
+
+export async function enregistrerClientFactureAction(
+  c: Omit<svc.ClientFacture, "id" | "key"> & { id?: number },
+): Promise<Result<{ client: svc.ClientFacture }>> {
+  try {
+    await assertUser();
+    const client = await svc.enregistrerClientFacture(c);
+    revalidatePath(PATH);
+    revalidatePath("/clients");
+    return { ok: true, client };
+  } catch (e) {
+    return fail(e);
+  }
+}
+
+export async function supprimerClientFactureAction(id: number): Promise<Result> {
+  try {
+    await assertUser();
+    await svc.supprimerClientFacture(id);
+    revalidatePath(PATH);
+    revalidatePath("/clients");
+    return { ok: true };
+  } catch (e) {
+    return fail(e);
+  }
+}

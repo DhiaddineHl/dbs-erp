@@ -13,7 +13,7 @@ import { EcranPin, PortailClient } from "./portail-client";
 export const dynamic = "force-dynamic";
 
 export async function generateMetadata() {
-  return { title: "Suivi de vos commandes — DBS Fashion", robots: { index: false, follow: false } };
+  return { title: "Suivi de vos commandes — Lassanis Tunisie", robots: { index: false, follow: false } };
 }
 
 export default async function PortailClientPage({ params }: { params: Promise<{ cle: string }> }) {

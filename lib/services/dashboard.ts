@@ -186,6 +186,26 @@ export type AlertesData = { alerts: AlertItem[]; total: number; critiques: numbe
 
 const MARGE_MINI = 0.15; // marge brute < 15 % du CA ligne → alerte
 
+/** Absences non justifiées au-delà de 48 h (module RH) : la lettre
+ * recommandée est préparée en brouillon au passage. */
+async function alertesAbsences(): Promise<AlertItem[]> {
+  try {
+    const { genererLettresAbsence } = await import("@/lib/rh/absences-48h-db");
+    const cas = await genererLettresAbsence();
+    return cas.map((c) => ({
+      iconName: "Clock",
+      tone: "danger" as Tone,
+      title: `Absence non justifiée > 48 h — ${c.nom || c.emp}${c.matricule ? ` (${c.matricule})` : ""}`,
+      detail: `${c.jours.length} jour(s) d'absence depuis le ${c.debut.split("-").reverse().join("/")} sans justificatif · ${
+        c.piece ? `lettre recommandée ${c.piece.ref} ${c.piece.statut === "brouillon" ? "prête à relire et envoyer" : "envoyée"}` : "lettre à préparer"
+      } (RH › Dossiers disciplinaires)`,
+      level: ["danger", "RH"] as [Tone, string],
+    }));
+  } catch {
+    return [];
+  }
+}
+
 export async function getAlertes(): Promise<AlertesData> {
   const [commandes, prepa, magasin, modeles, actions, lots, rel] = await Promise.all([
     listCommandes(),
@@ -198,7 +218,7 @@ export async function getAlertes(): Promise<AlertesData> {
   ]);
   const aRelancer = new Map(rel.clients.flatMap((r) => r.commandes.map((c) => [c.id, { ...c, client: r.client }] as const)));
 
-  const alerts: AlertItem[] = [];
+  const alerts: AlertItem[] = [...(await alertesAbsences())];
 
   for (const c of commandes) {
     if (c.statutKey === "retard") {

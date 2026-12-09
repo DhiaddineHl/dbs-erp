@@ -1,5 +1,6 @@
 "use client";
 
+import { ligneSociete, societe } from "@/lib/societe";
 import { useMemo, useState } from "react";
 import { CLIENT_NAMES, fdate, nb } from "@/lib/facturation/store";
 import { libelleEcheance } from "@/lib/domain/finance";
@@ -175,7 +176,7 @@ function Kpi({ label, valeur, classe }: { label: string; valeur: string; classe?
  * avec la réserve d'usage si le règlement s'est croisé avec l'envoi. */
 function construireEmail(client: string, factures: EncaissementRow[], compte: string) {
   const echues = factures.some((f) => (f.joursRetard ?? 0) > 0);
-  const sujet = `${echues ? "Relance — factures échues" : "Rappel d'échéance"} — DBS FASHION`;
+  const sujet = `${echues ? "Relance — factures échues" : "Rappel d'échéance"} — LASSANIS TUNISIE`;
 
   const lignes = factures
     .map(
@@ -202,8 +203,8 @@ function construireEmail(client: string, factures: EncaissementRow[], compte: st
     "En cas de règlement déjà intervenu, nous vous prions de ne pas tenir compte de ce message.",
     "",
     "Cordialement,",
-    "Service Comptabilité — STE DBS FASHION",
-    "Diar Ben Salem, Beni Khiar, Nabeul — Tunisie",
+    `Service Comptabilité — ${societe().raisonSociale}`,
+    ligneSociete(societe(), " · "),
   ].join("\n");
 
   return { sujet, corps, client };

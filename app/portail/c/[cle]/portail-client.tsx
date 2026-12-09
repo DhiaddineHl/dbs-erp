@@ -21,7 +21,7 @@ function Entete({ titre, sous }: { titre: string; sous: string }) {
   return (
     <header className="bg-[#0F1F3D] px-4 pb-5 pt-6 text-white">
       <div className="mx-auto max-w-3xl">
-        <div className="text-[11px] font-bold uppercase tracking-[0.25em] text-[#C9A227]">DBS Fashion</div>
+        <div className="text-[11px] font-bold uppercase tracking-[0.25em] text-[#C9A227]">Lassanis Tunisie</div>
         <h1 className="mt-1 text-2xl font-black">{titre}</h1>
         <div className="text-sm text-white/70">{sous}</div>
       </div>
@@ -157,7 +157,7 @@ export function PortailClient({ cle, vue }: { cle: string; vue: VueClient }) {
         {onglet === "questions" && <Questions cle={cle} vue={vue} commandeInitiale={questionSur} />}
         <p className="pb-6 text-center text-[11px] text-slate-500">
           Avancement en direct · à jour le {dateFr(vue.aujourdhui)} à{" "}
-          {new Date(vue.misAJour).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" })} · DBS Fashion
+          {new Date(vue.misAJour).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" })} · Lassanis Tunisie
         </p>
       </main>
     </div>
@@ -505,7 +505,7 @@ function Questions({ cle, vue, commandeInitiale }: { cle: string; vue: VueClient
         {vue.questions.map((q) => (
           <div key={q.id} className={`max-w-[85%] rounded-2xl px-3 py-2 text-sm ${q.interne ? "bg-[#0F1F3D] text-white" : "ml-auto bg-slate-100"}`}>
             <div className={`text-[10px] font-bold ${q.interne ? "text-[#C9A227]" : "text-slate-500"}`}>
-              {q.interne ? `DBS Fashion · ${q.auteur}` : q.auteur} · {dateFr(q.le)}
+              {q.interne ? `Lassanis Tunisie · ${q.auteur}` : q.auteur} · {dateFr(q.le)}
               {q.commande ? ` · ${q.commande}` : ""}
             </div>
             <div className="whitespace-pre-wrap">{q.texte}</div>

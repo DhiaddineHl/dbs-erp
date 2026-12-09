@@ -511,3 +511,21 @@ export async function fusionnerFichesPersonnel(gardeId: number, autresIds: numbe
     return fail(e);
   }
 }
+
+/* ─────────── pointage RH ↔ GPAO ─────────── */
+
+/** Présences du jour lues sur le pointage (module RH), pour les ouvrières de
+ * la journée : présente, absente, en congé, en retard — calculées par le même
+ * moteur que la paie. Lecture seule : rien n'est écrit dans la journée. */
+export async function presencesRh(date: string, personnelIds: number[]) {
+  try {
+    await assertUser();
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return { ok: true as const, presences: {} };
+    const ids = [...new Set(personnelIds.filter((x) => Number.isInteger(x) && x > 0))].slice(0, 500);
+    if (!ids.length) return { ok: true as const, presences: {} };
+    const { presencesDuJour } = await import("@/lib/rh/presences");
+    return { ok: true as const, presences: await presencesDuJour(date, ids) };
+  } catch (e) {
+    return fail(e);
+  }
+}

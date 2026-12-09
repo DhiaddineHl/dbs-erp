@@ -1,3 +1,4 @@
+import { ligneSociete, societe, SOCIETE_NOM_MAJ } from "@/lib/societe";
 /* Pure HTML builders for the printable invoice document and the management
    reports. Kept framework-agnostic; rendered inline via dangerouslySetInnerHTML
    and re-used for printing in a popup window. */
@@ -11,99 +12,124 @@ import {
   fdate,
   fid,
   getLine,
-  montantEnLettres,
   nb,
   nbI,
 } from "./store";
 import { dansPeriode, type Periode } from "@/lib/domain/periode";
+import { arrondi, calculer, formater, montantLettres, type Taxes } from "./taxes";
 
 const esc = (s: unknown) =>
   String(s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 
-/* ─────────── INVOICE DOCUMENT ─────────── */
+/* ─────────── INVOICE DOCUMENT (modèle Lassanis Tunisie) ─────────── */
 export type FactureForm = {
   num: string;
   date: string;
   typeDoc: string;
   incoterm: string;
+  devise: string;
   clientNom: string;
   clientAdresse: string;
+  clientMf: string;
   livraison: string;
   paiement: string;
   poids: string;
   mp: string;
   colis: string;
-  matieres: string;
-  fournitures: number;
-  shipping: number;
-  lignes: { modele: string; desig: string; ref: string; couleur: string; qte: number; pu: number; mt: number }[];
+  taxes: Taxes | null;
+  lignes: { modele: string; desig: string; ref: string; couleur: string; qte: number; pu: number }[];
 };
 
+/** Feuille A4 : émetteur (fiche société), facturé à / livraison, lignes,
+ * total HT, FODEC, TVA, timbre, TTC, somme en lettres, expédition. */
 export function buildFactureDocHTML(d: FactureForm): string {
-  const rows = d.lignes.filter((r) => r.modele || r.qte);
-  const totalHT = rows.reduce((s, r) => s + r.mt, 0) + d.fournitures + d.shipping;
-  const pcs = rows.reduce((s, r) => s + r.qte, 0);
-  const lettres = montantEnLettres(totalHT);
-
-  let lignesHTML = rows
+  const c = calculer(d.lignes, d.taxes, d.devise);
+  const F = (v: number) => `${formater(v, c.dec)} ${c.sym}`;
+  const t = d.taxes;
+  const so = societe();
+  const emetteur = [so.adresse, so.matriculeFiscal && `MF : ${so.matriculeFiscal}`, so.telephone && `Tél : ${so.telephone}`, so.email]
+    .filter(Boolean)
+    .join("\n");
+  const rows = d.lignes
+    .filter((l) => l.modele || l.desig || l.ref || l.qte || l.pu)
     .map(
-      (r) =>
-        `<tr><td><strong>${esc(r.modele)}</strong></td><td>${esc(r.desig)}</td><td>${esc(r.ref)}</td><td>${esc(
-          r.couleur,
-        )}</td><td class="c">${r.qte || ""}</td><td class="r">${r.pu ? nb(r.pu) : ""}</td><td class="r">${nb(
-          r.mt,
-        )} €</td></tr>`,
+      (l) =>
+        `<tr><td class="m">${esc(l.modele)}</td><td>${esc(l.desig)}</td><td>${esc(l.ref)}</td><td>${esc(l.couleur)}</td>` +
+        `<td class="r">${esc(Number.isInteger(l.qte) ? l.qte : formater(l.qte, 2))}</td><td class="r mono">${formater(l.pu, c.dec)}</td>` +
+        `<td class="r mono">${F(arrondi(l.qte * l.pu, c.dec))}</td></tr>`,
     )
     .join("");
-  if (d.shipping > 0)
-    lignesHTML += `<tr><td colspan="6" style="font-style:italic;color:#6B7589">Shipping</td><td class="r">${nb(
-      d.shipping,
-    )} €</td></tr>`;
-  if (d.fournitures > 0)
-    lignesHTML += `<tr><td colspan="6" style="font-style:italic;color:#6B7589">Fournitures Tunisie</td><td class="r">${nb(
-      d.fournitures,
-    )} €</td></tr>`;
-
-  return `<div class="facture-doc"><div class="facture-stripe"></div><div class="facture-body">
-    <div class="facture-header"><div class="facture-emetteur">
-      <div class="company">STE DBS FASHION</div>
-      <p>Diar Ben Salem - Beni Khiar 8060 - Nabeul, Tunisie<br>MF : 1802841E/A/M/000 — Tél : 20 210 211</p></div>
-      <div class="facture-badge"><div class="num">${esc(d.typeDoc)} N° ${esc(d.num || "—")}</div><div class="date">Le ${fdate(
-    d.date,
-  )}</div><div style="font-size:9px;opacity:.6;margin-top:3px">${esc(d.incoterm)}</div></div></div>
-    <div class="facture-clients">
-      <div class="client-block"><div class="block-label">Facturé à</div><div class="client-name">${esc(
-        d.clientNom || "—",
-      )}</div><p>${esc(d.clientAdresse).replace(/\n/g, "<br>")}</p></div>
-      <div class="client-block"><div class="block-label">Adresse de livraison</div><p>${esc(d.livraison).replace(
-        /\n/g,
-        "<br>",
-      )}</p></div></div>
-    <table class="facture-table"><thead><tr>
-      <th style="width:130px">Nom du modèle</th><th style="width:75px">Désignation</th><th style="width:95px">Référence</th>
-      <th style="width:95px">Couleur</th><th class="c" style="width:45px">Qté</th><th class="r" style="width:60px">P.U. €</th><th class="r" style="width:80px">Montant</th></tr></thead>
-      <tbody>${lignesHTML}</tbody>
-      <tfoot><tr><td colspan="4"><strong>TOTAL</strong></td><td class="c"><strong>${pcs}</strong></td><td></td><td class="r"><strong>${nb(
-        totalHT,
-      )} €</strong></td></tr></tfoot></table>
-    <div class="lettres-block">LA PRÉSENTE FACTURE EST ARRÊTÉE À LA SOMME DE :<br>${esc(lettres).toUpperCase()}</div>
-    <div class="facture-footer">
-      <div class="footer-block"><div class="footer-title">Expédition</div><p>
-        Poids : ${esc(d.poids || "—")}<br>Valeur Matière Première : ${esc(d.mp || "—")}<br>
-        Nombre de colis : ${esc(d.colis || pcs + " Colis")}<br>Incoterm : ${esc(d.incoterm)}<br>Mode de paiement : ${esc(
-    d.paiement,
-  )}</p></div>
-      <div class="footer-block"><div class="footer-title">Coordonnées bancaires</div>
-        <p class="rib">RIB : TN59 0805 7021 0251 0024 8106<br>SWIFT : BIATTNTT — BANQUE BIAT</p></div></div>
-    ${d.matieres ? `<div class="footer-matieres">${esc(d.matieres).split("\n").join("<br>")}</div>` : ""}
-  </div></div>`;
+  const qte = Number.isInteger(c.qte) ? String(c.qte) : formater(c.qte, 2);
+  const cliAdr = [d.clientAdresse, d.clientMf && `MF : ${d.clientMf}`].filter(Boolean).join("\n");
+  const titre = d.typeDoc || "FACTURE";
+  const taux = (n: number) => formater(n, n % 1 ? 2 : 0);
+  return `<div class="fx-sheet">
+  <div class="hd">
+    <div><div class="co">${esc(so.raisonSociale)}</div><div class="co-sub">${esc(emetteur)}</div></div>
+    <div><div class="fno">${esc(titre)} N° ${esc(d.num || "—")}</div><div class="fdate">Le ${esc(fdate(d.date))}</div><div class="fdate">${esc(d.incoterm)}</div></div>
+  </div>
+  <div class="parties">
+    <div><div class="ptit">FACTURÉ À</div><div class="pname">${esc(d.clientNom)}</div><div class="padr">${esc(cliAdr)}</div></div>
+    <div><div class="ptit">ADRESSE DE LIVRAISON</div><div class="padr">${esc(d.livraison)}</div></div>
+  </div>
+  <table class="it">
+    <thead><tr><th>Nom du modèle</th><th>Désignation</th><th>Référence</th><th>Couleur</th><th class="r">Qté</th><th class="r">P.U. ${esc(c.sym)}</th><th class="r">Montant</th></tr></thead>
+    <tbody>${rows}</tbody>
+  </table>
+  <div class="sumrow ht"><span>TOTAL HT</span><span style="margin-left:auto;margin-right:30mm">${qte}</span><span class="val">${F(c.ht)}</span></div>
+  ${t?.fodecOn ? `<div class="sumrow"><span class="lab">FODEC ${esc(taux(t.fodecTaux))} %</span><span class="val">${F(c.fodec)}</span></div>` : ""}
+  ${t ? `<div class="sumrow"><span class="lab">TVA ${esc(taux(c.tvaTaux))} %</span><span class="val">${F(c.tva)}</span></div>` : ""}
+  ${t?.timbreOn ? `<div class="sumrow"><span class="lab">DROIT DE TIMBRE</span><span class="val">${F(c.timbre)}</span></div>` : ""}
+  <div class="sumrow ttc"><span class="lab">${t ? "TOTAL TTC" : "TOTAL"}</span><span class="val">${F(c.ttc)}</span></div>
+  <div class="words">La présente facture est arrêtée à la somme de :<br>${esc(montantLettres(c.ttc, d.devise))}</div>
+  <div class="exp"><div class="t">EXPÉDITION</div>
+    <div>Poids : ${esc(d.poids || "—")}</div>
+    <div>Valeur Matière Première : ${esc(d.mp || "—")}</div>
+    <div>Nombre de colis : ${esc(d.colis || "—")}</div>
+    <div>Incoterm : ${esc(d.incoterm || "—")}</div>
+    <div>Mode de paiement : ${esc(d.paiement || "—")}</div>
+  </div>
+  ${t?.exoneration ? `<div class="note">${esc(t.exoneration)}</div>` : ""}
+</div>`;
 }
+
+/** Feuille de style de la facture : aperçu à l'écran ET impression. */
+export const FACTURE_CSS = `
+.fx-sheet{--navy:#0f1d3a;--gold:#c9a227;width:210mm;min-height:297mm;background:#fff;box-shadow:0 4px 24px rgba(15,29,58,.12);padding:16mm 14mm;color:#1c2333;font:9.5pt/1.45 Arial,Helvetica,sans-serif;box-sizing:border-box;margin:0 auto}
+.fx-sheet *{box-sizing:border-box}
+.fx-sheet .hd{display:flex;justify-content:space-between;gap:20px}
+.fx-sheet .co{font-weight:800;font-size:15pt;color:var(--navy);letter-spacing:.02em}
+.fx-sheet .co-sub{font-size:8.5pt;color:#555;margin-top:4px;white-space:pre-line}
+.fx-sheet .fno{text-align:right;font-family:"Courier New",monospace;font-size:13pt;color:#9aa1ad;font-weight:700;letter-spacing:.04em;white-space:nowrap}
+.fx-sheet .fdate{text-align:right;font-size:8pt;color:#9aa1ad;margin-top:2px}
+.fx-sheet .parties{display:grid;grid-template-columns:1fr 1fr;gap:20px;margin:16mm 0 10mm;padding:0 3mm}
+.fx-sheet .ptit{font-size:7pt;letter-spacing:.18em;font-weight:700;color:#333;margin-bottom:5px}
+.fx-sheet .pname{font-weight:700;color:var(--navy);font-size:10pt}
+.fx-sheet .padr{font-size:8.5pt;color:#555;white-space:pre-line;margin-top:2px}
+.fx-sheet table.it{width:100%;border-collapse:collapse}
+.fx-sheet table.it th{font-size:6.5pt;letter-spacing:.14em;color:#b0b6c0;font-weight:700;text-align:left;padding:6px 5px 10px;text-transform:uppercase}
+.fx-sheet table.it td{padding:8px 5px;font-size:8.5pt;vertical-align:middle;border-bottom:1px solid var(--navy)}
+.fx-sheet table.it td.m{font-weight:700;color:var(--navy)}
+.fx-sheet .r{text-align:right!important}
+.fx-sheet .mono{font-family:"Courier New",monospace;white-space:nowrap}
+.fx-sheet .sumrow{display:flex;justify-content:space-between;align-items:center;padding:9px 5px;border-bottom:1px solid #ddd6b8;font-size:8.5pt}
+.fx-sheet .sumrow.ht{font-weight:800;color:var(--navy);font-size:10pt}
+.fx-sheet .sumrow .lab{font-family:"Courier New",monospace;font-weight:700;margin-left:auto;margin-right:18px}
+.fx-sheet .sumrow .val{font-family:"Courier New",monospace;font-weight:700;min-width:36mm;text-align:right;white-space:nowrap}
+.fx-sheet .sumrow.ttc{border-bottom:0;color:var(--navy)}
+.fx-sheet .words{border-left:4px solid var(--gold);padding:6px 12px;margin:9mm 0 6mm;font-style:italic;font-weight:700;color:var(--navy);font-size:8.5pt;text-transform:uppercase}
+.fx-sheet .exp{border-top:1px solid #ddd;padding-top:10px;font-size:8pt;color:#333}
+.fx-sheet .exp .t{font-size:7pt;letter-spacing:.16em;font-weight:700;margin-bottom:8px}
+.fx-sheet .exp div{margin:3px 0}
+.fx-sheet .note{font-size:7.5pt;color:#666;margin-top:8mm}
+@media print{@page{size:A4;margin:0}body{margin:0;background:#fff}.fx-sheet{box-shadow:none;width:auto;min-height:auto}}
+`;
 
 /* ─────────── REPORTS ─────────── */
 function reportHeader(titre: string, periode: string) {
   return (
     `<div style="display:flex;justify-content:space-between;align-items:flex-start">` +
-    `<div><h1>DBS FASHION</h1><div class="r-sub">Diar Ben Salem - Beni Khiar 8060 - Nabeul — MF : 1802841E/A/M/000</div></div>` +
+    `<div><h1>${esc(SOCIETE_NOM_MAJ)}</h1><div class="r-sub">${esc(ligneSociete(societe()))}</div></div>` +
     `<div style="text-align:right;font-size:10px;color:#6B7589">Édité le ${fdate(
       new Date().toISOString().split("T")[0],
     )}</div></div>` +
@@ -114,7 +140,7 @@ function reportHeader(titre: string, periode: string) {
   );
 }
 const reportFooter = () =>
-  `<div class="r-foot"><span>DBS Fashion — Document interne de gestion</span><span>Facturation export HT en euros</span></div>`;
+  `<div class="r-foot"><span>Lassanis Tunisie — Document interne de gestion</span><span>Facturation export HT en euros</span></div>`;
 
 /** Rapport imprimable sur une PÉRIODE (lib/domain/periode) : exercice, mois,
  * trimestre, du… au…. Le libellé de la période est imprimé en tête, pour que
@@ -353,37 +379,6 @@ export function buildReportHTML(
 }
 
 /* ─────────── PRINT WINDOW ─────────── */
-const FACTURE_CSS = `
-  body{font-family:'Inter',Arial,sans-serif;background:#fff;margin:0;padding:10px;color:#0F1F3D}
-  .facture-doc{background:#fff;width:794px;margin:0 auto;position:relative;overflow:hidden;font-size:11px}
-  .facture-stripe{position:absolute;left:0;top:0;bottom:0;width:6px;background:#0F1F3D}
-  .facture-body{padding:34px 40px 34px 46px}
-  .facture-header{display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:24px}
-  .company{font-size:15px;font-weight:800;letter-spacing:.5px}
-  .facture-emetteur p{font-size:10px;color:#6B7589;line-height:1.6;margin-top:4px}
-  .facture-badge{background:#0F1F3D;color:#fff;padding:8px 18px;border-radius:6px;text-align:right}
-  .facture-badge .num{font-size:16px;font-weight:800;font-family:monospace;letter-spacing:.5px}
-  .facture-badge .date{font-size:10px;opacity:.7;margin-top:2px}
-  .facture-clients{display:grid;grid-template-columns:1fr 1fr;gap:18px;background:#FAFAF8;border-radius:8px;padding:14px 16px;margin-bottom:20px}
-  .block-label{font-size:9px;text-transform:uppercase;letter-spacing:1.5px;color:#6B7589;margin-bottom:5px;font-weight:700}
-  .client-name{font-size:12px;font-weight:700;margin-bottom:3px}
-  .client-block p{font-size:10px;color:#6B7589;line-height:1.5}
-  .facture-table{width:100%;border-collapse:collapse;margin-bottom:18px}
-  .facture-table thead tr{background:#0F1F3D}
-  .facture-table thead th{padding:8px 10px;color:rgba(255,255,255,.85);font-size:9px;font-weight:700;text-transform:uppercase;letter-spacing:.8px;text-align:left}
-  .facture-table th.r{text-align:right}.facture-table th.c{text-align:center}
-  .facture-table tbody td{padding:7px 10px;font-size:10px;border-bottom:1px solid #E2DDD5}
-  .facture-table tbody tr:nth-child(even) td{background:#FAFAF8}
-  .facture-table td.r{text-align:right;font-family:monospace}.facture-table td.c{text-align:center}
-  .facture-table tfoot td{padding:8px 10px;font-weight:700;font-size:11px;border-top:2px solid #0F1F3D}
-  .lettres-block{background:#FAFAF8;border-left:4px solid #C9A227;border-radius:0 6px 6px 0;padding:9px 14px;font-size:10px;font-style:italic;font-weight:600;margin-bottom:14px}
-  .facture-footer{display:grid;grid-template-columns:1fr 1fr;gap:16px;border-top:1px solid #E2DDD5;padding-top:12px}
-  .footer-title{font-size:9px;font-weight:700;text-transform:uppercase;letter-spacing:1px;color:#6B7589;margin-bottom:5px}
-  .footer-block p{font-size:9px;color:#6B7589;line-height:1.6}
-  .rib{font-family:monospace;font-size:9px;font-weight:600;color:#0F1F3D}
-  .footer-matieres{font-size:8.5px;color:#6B7589;margin-top:10px;padding-top:8px;border-top:1px dashed #E2DDD5;line-height:1.6}
-  @page{size:A4;margin:8mm}
-`;
 const REPORT_CSS = `
   body{font-family:'Inter',Arial,sans-serif;background:#fff;margin:0;padding:10px;color:#0F1F3D}
   .report-doc{background:#fff;width:794px;margin:0 auto;padding:36px 42px;font-size:12px}

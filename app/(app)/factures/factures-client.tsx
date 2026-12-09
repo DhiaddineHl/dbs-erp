@@ -1,5 +1,7 @@
 "use client";
 
+import { devise } from "@/lib/facturation/taxes";
+import type { ClientFacture } from "@/lib/services/facturation";
 import { useCallback, useRef, useState } from "react";
 import "./facturation.css";
 import {
@@ -54,9 +56,10 @@ type Props = {
   deleted: Facture[];
   encaissements: EncaissementRow[];
   comptes: { id: number; libelle: string }[];
+  clients: ClientFacture[];
 };
 
-export default function FacturesClient({ factures, couts, deleted, encaissements, comptes }: Props) {
+export default function FacturesClient({ factures, couts, deleted, encaissements, comptes, clients }: Props) {
   const store = useFactStore({ factures, couts, deleted });
   const [tab, setTab] = useState<Tab>("dashboard");
   /* UNE période pour tout l'écran : tableau de bord, registre, marges,
@@ -137,7 +140,7 @@ export default function FacturesClient({ factures, couts, deleted, encaissements
         <Dashboard store={vue} periode={periode} anPasse={toutesAnPasse} libelleAnPasse={anPasse?.label ?? ""} onSeeAll={() => setTab("registre")} />
       )}
       {tab === "registre" && <Registre store={vue} onView={viewFacture} onMarges={setDetail} toast={toast} />}
-      {tab === "generateur" && <Generateur key={seed.key} store={store} seed={seed.facture} toast={toast} />}
+      {tab === "generateur" && <Generateur key={seed.key} store={store} seed={seed.facture} toast={toast} clients={clients} />}
       {tab === "marges" && <Marges store={vue} onOpen={setDetail} />}
       {tab === "encaissements" && <Encaissements lignes={encaissements} comptes={comptes} toast={toast} periode={periode} />}
       {tab === "relances" && <Relances lignes={encaissements} comptes={comptes} toast={toast} />}
@@ -386,7 +389,7 @@ function Dashboard({
               <tr key={fid(f)}>
                 <td className="mono">{fid(f)}</td>
                 <td>
-                  <strong>{CLIENT_NAMES[f.client] || f.client}</strong>
+                  <strong>{CLIENT_NAMES[f.client] || f.clientRaw || f.client}</strong>
                 </td>
                 <td>{fdate(f.date)}</td>
                 <td className="mono">{nbI(f.pieces)}</td>
@@ -395,7 +398,7 @@ function Dashboard({
                 </td>
                 <td className="mono" style={{ fontWeight: 700, color: f.type === "avoir" ? "var(--red)" : undefined }}>
                   {f.type === "avoir" ? "−" : ""}
-                  {nb(f.total)} €
+                  {nb(f.total)} {devise(f.devise).sym}
                 </td>
               </tr>
             ))}
@@ -509,13 +512,13 @@ function Registre({
                 </td>
                 <td>{fdate(f.date)}</td>
                 <td>
-                  <strong>{CLIENT_NAMES[f.client] || f.client}</strong>
+                  <strong>{CLIENT_NAMES[f.client] || f.clientRaw || f.client}</strong>
                 </td>
                 <td className="mono">{nbI(f.pieces)}</td>
                 <td className="mono">{f.fournitures ? nb(f.fournitures) + " €" : "—"}</td>
                 <td className="mono" style={{ fontWeight: 700, color: f.type === "avoir" ? "var(--red)" : undefined }}>
                   {f.type === "avoir" ? "−" : ""}
-                  {nb(f.total)} €
+                  {nb(f.total)} {devise(f.devise).sym}
                 </td>
                 <td>
                   <span className={`tag ${typeTagClass(f.type)}`}>{typeLabel(f.type)}</span>
@@ -589,7 +592,7 @@ function Marges({ store, onOpen }: { store: FactStore; onOpen: (f: Facture) => v
     <div className="page">
       <div className="info-box">
         <strong style={{ color: "var(--navy)" }}>Cliquez sur une facture pour l&apos;ouvrir</strong> et renseigner,
-        article par article : où la pièce a été fabriquée (<span className="tag tag-navy">Interne DBS</span> ou{" "}
+        article par article : où la pièce a été fabriquée (<span className="tag tag-navy">Interne Lassanis Tunisie</span> ou{" "}
         <span className="tag tag-gold">Façonnier</span>). Pour l&apos;<strong>interne</strong>, le coût prend
         automatiquement le prix de facturation (marge nulle) ; pour un <strong>façonnier</strong>, saisissez le prix de
         façon payé. <span className="mono">Marge = CA facturé − Fournitures − Σ(Qté × Coût/pièce)</span>
@@ -671,7 +674,7 @@ function Marges({ store, onOpen }: { store: FactStore; onOpen: (f: Facture) => v
                   </td>
                   <td>{fdate(f.date)}</td>
                   <td>
-                    {CLIENT_NAMES[f.client] || f.client} {isAv && <span className="tag tag-red">Avoir</span>}
+                    {CLIENT_NAMES[f.client] || f.clientRaw || f.client} {isAv && <span className="tag tag-red">Avoir</span>}
                   </td>
                   <td className="mono">{f.lignes.length}</td>
                   <td className="mono" style={{ fontWeight: 600, color: isAv ? "var(--red)" : undefined }}>
@@ -784,7 +787,7 @@ function Stats({ store }: { store: FactStore }) {
     <div className="page">
       <div className="kpi-grid" style={{ gridTemplateColumns: "repeat(3,1fr)" }}>
         <div className="kpi-card">
-          <div className="kpi-label">Production interne DBS</div>
+          <div className="kpi-label">Production interne Lassanis Tunisie</div>
           <div className="kpi-value" style={{ color: "var(--navy)" }}>
             {nb(agg.interne.ca)} €
           </div>
@@ -813,7 +816,7 @@ function Stats({ store }: { store: FactStore }) {
           <div className="chart-title">CA par lieu de production (articles renseignés)</div>
           {(
             [
-              ["Interne DBS", agg.interne.ca, "var(--navy)"],
+              ["Interne Lassanis Tunisie", agg.interne.ca, "var(--navy)"],
               ["Façonniers", agg.faconnier.ca, "var(--gold)"],
               ["Non renseigné", agg.nd.ca, "#C5C0B6"],
             ] as [string, number, string][]
@@ -908,7 +911,7 @@ function Stats({ store }: { store: FactStore }) {
             ) : (
               <tr>
                 <td colSpan={7} style={{ textAlign: "center", color: "var(--slate)", padding: 20 }}>
-                  Affectez vos articles à un façonnier (SAJ, KMZ, ANIRATEX, IDEAL, TWINTEX…) dans «Marges par facture»
+                  Affectez vos articles à un façonnier dans «Marges par facture»
                 </td>
               </tr>
             )}
@@ -1012,7 +1015,7 @@ function Rapports({ store, periode }: { store: FactStore; periode: Periode }) {
           <button
             className="btn btn-gold"
             disabled={!html}
-            onClick={() => printDocument(html, "report", "Rapport DBS Fashion")}
+            onClick={() => printDocument(html, "report", "Rapport Lassanis Tunisie")}
           >
             🖨 Imprimer / PDF
           </button>

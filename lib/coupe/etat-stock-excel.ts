@@ -30,7 +30,7 @@ export async function excelEtatStock(commandes: CommandeMagasin[], o: { avecVale
   ws.mergeCells(1, 1, 1, cols.length);
   ws.getCell(1, 1).value = o.titre;
   ws.getCell(1, 1).font = { bold: true, size: 14 };
-  ws.getCell(2, 1).value = `Au ${new Date().toLocaleDateString("fr-FR")} — STE DBS FASHION`;
+  ws.getCell(2, 1).value = `Au ${new Date().toLocaleDateString("fr-FR")} — STE LASSANIS TUNISIE`;
   ws.getCell(2, 1).font = { italic: true, color: { argb: "FF7030A0" } };
 
   let r = 4;

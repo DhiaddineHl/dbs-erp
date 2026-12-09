@@ -288,6 +288,26 @@ export default function GpaoApp({
     if ((j.ops[ouvId]?.[col] ?? null) === valeur) return;
     saisir(j.id, [{ type: "op", ouvId, col, valeur }], { ops });
   };
+  /** Pointage RH → GPAO : marque ABS, sur toutes les heures encore vides, les
+   * ouvrières que la pointeuse a vues absentes (ou en congé) ce jour-là. Les
+   * cases déjà saisies ne sont jamais touchées. */
+  const marquerAbsentsRh = (ouvIds: number[]) => {
+    const j = currentDayId != null ? findJ(state, currentDayId) : null;
+    if (!j || j.cloture || !ouvIds.length) return;
+    const ops = { ...j.ops };
+    const saisies: Saisie[] = [];
+    for (const ouvId of ouvIds) {
+      ops[ouvId] = { ...(j.ops[ouvId] || {}) };
+      for (const col of j.cols) {
+        if (ops[ouvId][col] !== undefined) continue;
+        ops[ouvId][col] = "ABS";
+        saisies.push({ type: "op", ouvId, col, valeur: "ABS" });
+      }
+    }
+    if (!saisies.length) return toast("Rien à marquer : leurs heures sont déjà saisies");
+    saisir(j.id, saisies, { ops });
+    toast(`🕒 ${ouvIds.length} ouvrière(s) marquée(s) ABS d'après le pointage`);
+  };
   const setRet = (ouvId: number, val: string) => {
     const j = currentDayId != null ? findJ(state, currentDayId) : null;
     if (!j || j.cloture) return;
@@ -710,7 +730,7 @@ export default function GpaoApp({
       <header className="hdr">
         <span style={{ fontSize: 20 }}>🏭</span>
         <h1>GPAO Production</h1>
-        <span className="tag">AGENT DE MÉTHODE — DBS FASHION</span>
+        <span className="tag">AGENT DE MÉTHODE — LASSANIS TUNISIE</span>
         <div className="right">
           <span className="saved">{savedAt}</span>
           <a
@@ -780,6 +800,7 @@ export default function GpaoApp({
           onAddOuvJour={() => setOuvJourModal({ open: true, ouv: null })}
           onEditOuvJour={(o) => setOuvJourModal({ open: true, ouv: o })}
           onDelOuvJour={delOuvJour}
+          onAbsentsRh={marquerAbsentsRh}
           onTvRotSec={majTvRotSec}
           onSeuilAlerte={majSeuilAlerte}
         />
@@ -1102,6 +1123,7 @@ function JourDetail({
   onAddOuvJour,
   onEditOuvJour,
   onDelOuvJour,
+  onAbsentsRh,
   onTvRotSec,
   onSeuilAlerte,
 }: {
@@ -1124,6 +1146,7 @@ function JourDetail({
   onAddOuvJour: () => void;
   onEditOuvJour: (o: Ouvriere) => void;
   onDelOuvJour: (ouvId: number) => void;
+  onAbsentsRh: (ouvIds: number[]) => void;
   onTvRotSec: (v: number) => void;
   onSeuilAlerte: (v: number) => void;
 }) {
@@ -1159,6 +1182,36 @@ function JourDetail({
       clearInterval(t);
     };
   }, [j.id, state.reglages.suiviPaquets, versionPassages]);
+
+  /* Pointage RH du jour (module RH) : présente / absente / congé / retard,
+     pour chaque ouvrière rattachée au registre. Relu à l'ouverture et toutes
+     les 2 minutes (l'agent d'usine remonte la pointeuse toutes les 30 min). */
+  const [pres, setPres] = useState<Record<number, PresenceRh>>({});
+  const cleRoster = roster.map((o) => o.personnelId ?? 0).join(",");
+  useEffect(() => {
+    let actif = true;
+    const ids = cleRoster.split(",").map(Number).filter((x) => x > 0);
+    const lire = () =>
+      void gpao
+        .presencesRh(j.date, ids)
+        .then((r) => actif && r.ok && setPres(r.presences as Record<number, PresenceRh>))
+        .catch(() => {});
+    lire();
+    const t = setInterval(lire, 120000);
+    return () => {
+      actif = false;
+      clearInterval(t);
+    };
+  }, [j.date, cleRoster]);
+  const presOf = (o: Ouvriere) => (o.personnelId != null ? pres[o.personnelId] : undefined);
+  const absentsRh = roster.filter((o) => presOf(o)?.absente);
+  const absentsAMarquer = absentsRh.filter((o) => j.cols.some((c) => (j.ops[o.id] || {})[c] === undefined));
+  const nbPointes = roster.filter((o) => presOf(o)).length;
+  const presentsRh = roster.filter((o) => {
+    const p = presOf(o);
+    return p && !p.absente && (p.statut === "present" || p.statut === "late" || p.statut.endsWith("Travaille"));
+  }).length;
+  const retardsRh = roster.filter((o) => (presOf(o)?.retard ?? 0) > 0).length;
 
   /** Au bureau : on tape le n° (ou on scanne à la douchette) d'un paquet fini. */
   const ajouterFini = async (ouvId: number, col: string, scan: string) => {
@@ -1441,6 +1494,33 @@ function JourDetail({
         </div>
       </div>
 
+      {nbPointes > 0 && (
+        <div className="no-print" style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 10, margin: "0 0 10px", padding: "8px 12px", borderRadius: 10, background: "#f1f5f9", fontSize: 13 }}>
+          <span>
+            🕒 <b>Pointage RH</b> du jour : <b style={{ color: "#256e46" }}>{presentsRh} présente(s)</b>
+            {" · "}
+            <b style={{ color: "#a4331f" }}>{absentsRh.length} absente(s)</b>
+            {retardsRh > 0 && (
+              <>
+                {" · "}
+                <b style={{ color: "#8a6215" }}>{retardsRh} en retard</b>
+              </>
+            )}
+            {nbPointes < roster.length && <span style={{ color: "#64748b" }}> · {roster.length - nbPointes} sans pointage</span>}
+          </span>
+          {absentsAMarquer.length > 0 && !dis && (
+            <button
+              className="btn-ic"
+              style={{ padding: "4px 12px", fontWeight: 700, background: "#fee2e2", color: "#a4331f", borderRadius: 8 }}
+              title="Met ABS sur toutes les heures encore vides des ouvrières absentes ou en congé selon la pointeuse"
+              onClick={() => onAbsentsRh(absentsAMarquer.map((o) => o.id))}
+            >
+              Marquer ABS les {absentsAMarquer.length} absente(s)
+            </button>
+          )}
+        </div>
+      )}
+
       <div className="twrap">
         <table key={j.id}>
           <thead>
@@ -1563,6 +1643,7 @@ function JourDetail({
                         ×
                       </button>
                     </div>
+                    <ChipPresence p={presOf(o)} />
                     <div className="oppost">
                       {o.poste}
                       {multi && (
@@ -2388,7 +2469,7 @@ function printJournee(state: GpaoState, dayId: number) {
     String(s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 
   let h = `<h1>RAPPORT JOURNALIER DE PRODUCTION</h1>`;
-  h += `<div class="psub">DBS Fashion — Suivi de rendement chaîne · Document agent de méthode</div>`;
+  h += `<div class="psub">Lassanis Tunisie — Suivi de rendement chaîne · Document agent de méthode</div>`;
   h += `<div class="pmeta"><span><b>Date :</b> ${fmtDate(j.date)}</span><span><b>Chaîne :</b> ${esc(
     c?.nom ?? "?",
   )}${c?.chef ? ` (${esc(c.chef)})` : ""}</span><span><b>Modèle :</b> ${esc(m?.nom ?? "?")} — Réf ${esc(
@@ -2430,7 +2511,7 @@ function printJournee(state: GpaoState, dayId: number) {
   h += `<div class="psig"><div>Agent de méthode</div><div>Chef de chaîne</div><div>Direction production</div></div>`;
   h += `<div style="text-align:right;font-size:9px;color:#666;margin-top:8px">Imprimé le ${new Date().toLocaleString(
     "fr-FR",
-  )} — GPAO DBS Fashion</div>`;
+  )} — GPAO Lassanis Tunisie</div>`;
 
   const w = window.open("", "_blank", "width=1100,height=800");
   if (!w) return;
@@ -2448,4 +2529,26 @@ function printJournee(state: GpaoState, dayId: number) {
   w.document.close();
   w.focus();
   setTimeout(() => w.print(), 250);
+}
+
+/* ─────────── présence du jour (pointage RH) ─────────── */
+
+type PresenceRh = { statut: string; libelle: string; entree: string; sortie: string; retard: number; absente: boolean; manuel: boolean };
+
+const COULEUR_PRESENCE: Record<string, string> = {
+  present: "#256e46", late: "#8a6215", absent: "#a4331f", leave: "#3d52a8", mission: "#68489a",
+  autorisation: "#3d52a8", ferie: "#0d6a6a", repos: "#64748b",
+};
+
+function ChipPresence({ p }: { p?: PresenceRh }) {
+  if (!p) return null;
+  const c = COULEUR_PRESENCE[p.statut] ?? "#64748b";
+  const h = p.entree ? ` ${p.entree}${p.sortie ? `–${p.sortie}` : ""}` : "";
+  return (
+    <div style={{ fontSize: 10.5, fontWeight: 700, color: c, lineHeight: 1.3 }} title={p.manuel ? "Journée corrigée dans le module RH" : "Lu sur la pointeuse"}>
+      ● {p.libelle}
+      {p.retard > 0 ? ` (+${p.retard} min)` : ""}
+      <span style={{ fontWeight: 500, color: "#64748b" }}>{h}</span>
+    </div>
+  );
 }

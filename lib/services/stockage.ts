@@ -1,4 +1,8 @@
 import { GetObjectCommand, PutObjectCommand, DeleteObjectCommand, S3Client } from "@aws-sdk/client-s3";
+import { createReadStream } from "node:fs";
+import { mkdir, rename, stat, unlink, writeFile } from "node:fs/promises";
+import path from "node:path";
+import { Readable } from "node:stream";
 
 /* Stockage objet, compatible S3.
  *
@@ -21,8 +25,13 @@ import { GetObjectCommand, PutObjectCommand, DeleteObjectCommand, S3Client } fro
 
 const REQUISES = ["AWS_ENDPOINT_URL", "AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "AWS_S3_BUCKET_NAME"] as const;
 
+/* Version installée sur un ordinateur : les fichiers vont dans un dossier
+ * local (PILOTPRO_FICHIERS), sauvegardé avec la base. Prioritaire sur S3. */
+const dossierLocal = () => process.env.PILOTPRO_FICHIERS || "";
+const cheminLocal = (hash: string) => path.join(dossierLocal(), hash.slice(0, 2), hash);
+
 export function stockageConfigure(): boolean {
-  return REQUISES.every((v) => !!process.env[v]);
+  return !!dossierLocal() || REQUISES.every((v) => !!process.env[v]);
 }
 
 function config() {
@@ -69,6 +78,16 @@ const bucket = () => config().bucket;
 export const cleFichier = (hash: string) => `fichiers/${hash.slice(0, 2)}/${hash}`;
 
 export async function deposer(hash: string, data: Buffer, mime: string): Promise<void> {
+  if (dossierLocal()) {
+    if (!/^[a-f0-9]{16,128}$/i.test(hash)) throw new Error("Empreinte de fichier invalide");
+    const cible = cheminLocal(hash);
+    await mkdir(path.dirname(cible), { recursive: true });
+    // écriture atomique : jamais de fichier à moitié écrit si le PC s'éteint
+    const tmp = `${cible}.${process.pid}.tmp`;
+    await writeFile(tmp, data);
+    await rename(tmp, cible);
+    return;
+  }
   await s3().send(
     new PutObjectCommand({
       Bucket: bucket(),
@@ -86,6 +105,15 @@ export async function deposer(hash: string, data: Buffer, mime: string): Promise
 /** Récupère les octets sous forme de flux, pour ne pas charger le fichier
  * entier en mémoire avant de le renvoyer. */
 export async function recuperer(hash: string): Promise<ReadableStream | null> {
+  if (dossierLocal()) {
+    if (!/^[a-f0-9]{16,128}$/i.test(hash)) return null;
+    try {
+      await stat(cheminLocal(hash));
+    } catch {
+      return null;
+    }
+    return Readable.toWeb(createReadStream(cheminLocal(hash))) as ReadableStream;
+  }
   try {
     const res = await s3().send(new GetObjectCommand({ Bucket: bucket(), Key: cleFichier(hash) }));
     return res.Body ? (res.Body.transformToWebStream() as ReadableStream) : null;
@@ -97,5 +125,9 @@ export async function recuperer(hash: string): Promise<ReadableStream | null> {
 }
 
 export async function supprimer(hash: string): Promise<void> {
+  if (dossierLocal()) {
+    if (/^[a-f0-9]{16,128}$/i.test(hash)) await unlink(cheminLocal(hash)).catch(() => {});
+    return;
+  }
   await s3().send(new DeleteObjectCommand({ Bucket: bucket(), Key: cleFichier(hash) }));
 }

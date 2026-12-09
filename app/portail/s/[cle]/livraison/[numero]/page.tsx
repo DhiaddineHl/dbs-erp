@@ -32,7 +32,7 @@ export default async function BonLivraisonSt({ params }: { params: Promise<{ cle
         <BoutonImprimer label="Imprimer le bon" />
       </div>
       <div className="mx-auto max-w-sm rounded-2xl border-2 border-neutral-900 p-5 text-center">
-        <div className="text-[11px] font-bold uppercase tracking-[0.25em]">Livraison à DBS Fashion</div>
+        <div className="text-[11px] font-bold uppercase tracking-[0.25em]">Livraison à Lassanis Tunisie</div>
         <div className="mt-1 text-3xl font-black">{l.numero}</div>
         <div className="text-sm">
           {l.of} · {l.modele} · {l.couleur}

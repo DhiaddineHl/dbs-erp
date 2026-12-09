@@ -28,6 +28,12 @@ export function urlPortail(base: string, cle: string): string {
   return `${racine}/portail/${cle}`;
 }
 
+/** Adresse de la carte unique (espace salarié : pointage + production). */
+export function urlCarte(base: string, c: { cle: string; jetonRh?: string | null }): string {
+  const racine = (base || "").trim().replace(/\/+$/, "");
+  return c.jetonRh ? `${racine}/moi?t=${encodeURIComponent(c.jetonRh)}` : urlPortail(base, c.cle);
+}
+
 export function urlDirection(base: string, jeton: string): string {
   const racine = (base || "").trim().replace(/\/+$/, "");
   return `${racine}/portail/direction?t=${encodeURIComponent(jeton)}`;

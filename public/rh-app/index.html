@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="theme-color" content="#1a1d29">
+<meta name="robots" content="noindex, nofollow">
+<title>PilotRH — Gestion RH · Industrie textile</title>
+<link rel="icon" href="/rh-app/assets/icone.svg" type="image/svg+xml">
+<!-- Polices : si l'usine est hors ligne, le navigateur retombe sur la pile
+     système déclarée dans la feuille de style. Aucun script externe n'est
+     chargé — les graphiques sont dessinés en SVG par l'application. -->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,500;9..144,600;9..144,700&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/rh-app/assets/pilotrh-ui.css">
+</head>
+<body>
+<div class="app" id="app">
+  <div style="grid-column:1/-1;display:grid;place-items:center;height:100vh;color:#5c6270">Chargement de PilotRH…</div>
+</div>
+<div class="scrim" id="scrim" onclick="fermerMenu()"></div>
+<div class="overlay" id="overlay"></div>
+<div class="toast-wrap" id="toasts" role="status" aria-live="polite"></div>
+<div id="syncbar" role="alert"></div>
+
+<script src="/rh-app/assets/pilotrh-core.js"></script>
+<script src="/rh-app/assets/pilotrh-app.js"></script>
+<script src="/rh-app/assets/pilotrh-views.js"></script>
+<script src="/rh-app/assets/pilotrh-saisie.js"></script>
+<script src="/rh-app/assets/pilotrh-coms.js"></script>
+<script src="/rh-app/assets/pilotrh-suivi.js"></script>
+<script src="/rh-app/assets/pilotrh-discipline.js"></script>
+<script>
+/* Intégré à PilotPro : la session est celle de PilotPro, pas de service worker
+   sur l'écran d'administration (les données doivent toujours être fraîches). */
+demarrer();
+</script>
+</body>
+</html>

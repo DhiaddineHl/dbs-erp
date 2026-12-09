@@ -24,7 +24,7 @@ function Entete({ titre, sous }: { titre: string; sous: string }) {
   return (
     <header className="bg-[#1F2A1F] px-4 pb-5 pt-6 text-white">
       <div className="mx-auto max-w-3xl">
-        <div className="text-[11px] font-bold uppercase tracking-[0.25em] text-[#C9A227]">DBS Fashion · espace atelier</div>
+        <div className="text-[11px] font-bold uppercase tracking-[0.25em] text-[#C9A227]">Lassanis Tunisie · espace atelier</div>
         <h1 className="mt-1 text-2xl font-black">{titre}</h1>
         <div className="text-sm text-white/70">{sous}</div>
       </div>
@@ -964,7 +964,7 @@ function OngletMessages({ cle, vue }: { cle: string; vue: VueSt }) {
             {vue.messages.map((m) => (
               <li key={m.id} className={`max-w-[85%] rounded-xl px-3 py-2 ${m.interne ? "bg-slate-100" : "ml-auto bg-emerald-50"}`}>
                 <div className="text-[10px] text-slate-500">
-                  {m.interne ? `DBS Fashion · ${m.auteur}` : m.auteur} ·{" "}
+                  {m.interne ? `Lassanis Tunisie · ${m.auteur}` : m.auteur} ·{" "}
                   {new Date(m.le).toLocaleString("fr-FR", {
                     dateStyle: "short",
                     timeStyle: "short",

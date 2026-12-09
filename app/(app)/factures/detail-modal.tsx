@@ -1,5 +1,6 @@
 "use client";
 
+import { devise } from "@/lib/facturation/taxes";
 import { useState, useTransition } from "react";
 import {
   CLIENT_NAMES,
@@ -60,7 +61,7 @@ export function DetailModal({
               {f.type === "avoir" ? "AVOIR " : "FACTURE "}N°{f.id}
             </div>
             <div className="dh-sub">
-              {(CLIENT_NAMES[f.client] || f.client) + " — " + fdate(f.date) + " — " + f.lignes.length + " article(s)"}
+              {(CLIENT_NAMES[f.client] || f.clientRaw || f.client) + " — " + fdate(f.date) + " — " + f.lignes.length + " article(s)"}
             </div>
           </div>
           <button className="detail-close" onClick={onClose}>
@@ -74,7 +75,7 @@ export function DetailModal({
           <div className="detail-kpis">
             <div className="dk">
               <div className="dk-label">CA facturé</div>
-              <div className="dk-val">{nb(ca)} €</div>
+              <div className="dk-val">{nb(ca)} {devise(f.devise).sym}</div>
             </div>
             <div className="dk">
               <div className="dk-label">Fournitures</div>
@@ -101,7 +102,7 @@ export function DetailModal({
                 <th style={{ width: 75 }}>Désig.</th>
                 <th style={{ width: 100 }}>Référence</th>
                 <th style={{ width: 55 }}>Qté</th>
-                <th style={{ width: 65 }}>P.U. €</th>
+                <th style={{ width: 65 }}>P.U. {devise(f.devise).sym}</th>
                 <th style={{ width: 85 }}>Montant</th>
                 <th className="intern" style={{ width: 120 }}>
                   Fabriqué chez
@@ -139,7 +140,7 @@ export function DetailModal({
                     <td className="intern">
                       <select value={c.lieu} onChange={(e) => onLieu(i, e.target.value)}>
                         <option value="">— choisir —</option>
-                        <option value="interne">🏭 Interne DBS</option>
+                        <option value="interne">🏭 Interne Lassanis Tunisie</option>
                         <option value="faconnier">🤝 Façonnier</option>
                       </select>
                     </td>
@@ -260,7 +261,7 @@ function ClientReattribution({ facture: f, toast }: { facture: Facture; toast: (
     >
       <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 8 }}>
         <span style={{ fontSize: 12, fontWeight: 700 }}>
-          Client : {CLIENT_NAMES[f.client] || f.client || "AUTRE"}
+          Client : {CLIENT_NAMES[f.client] || f.clientRaw || f.client || "AUTRE"}
           {estAutre && <span style={{ color: "var(--gold, #C9A227)" }}> — à rattacher</span>}
         </span>
         <button

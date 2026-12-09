@@ -552,14 +552,14 @@ export function dernierSequenceOF(numeros: string[], annee: number = new Date().
 
 /** « DBS » désigne l'atelier lui-même, pas un sous-traitant.
  *
- * Une commande dont le façonnier est DBS (ou vide, ou une chaîne interne) est
+ * Une commande dont le façonnier est Lassanis Tunisie (ou vide, ou une chaîne interne) est
  * produite en interne. Sans cette règle, des dizaines de commandes comptent
  * pour de la sous-traitance et faussent à la fois la marge à façon et le
  * chiffre d'affaires interne. */
 export function estSousTraitee(c: { faconnier?: string | null; chaineId?: number | null }): boolean {
   if (c.chaineId) return false;
   const f = String(c.faconnier ?? "").trim();
-  return f !== "" && !/^(dbs|interne)$/i.test(f);
+  return f !== "" && !/^(lassanis( tunisie)?|interne)$/i.test(f);
 }
 
 /* ─────────── assignation : façonnier ou chaîne interne ─────────── */

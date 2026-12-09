@@ -3,6 +3,7 @@ import { and, eq, isNotNull, isNull } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { client, commande, facture, factureCostLine, factureExtra, factureLigne, faconnier } from "@/lib/db/schema";
 import * as biz from "@/lib/domain/commande";
+import type { Taxes } from "@/lib/facturation/taxes";
 
 /* ─────────── Domain shapes (match the existing client store) ─────────── */
 export type Ligne = { modele: string; desig: string; ref: string; couleur: string; qte: number; pu: number; mt: number };
@@ -24,6 +25,12 @@ export type FactureDomain = {
   incoterm: string;
   paiement: string;
   matieres: string[];
+  devise?: string;
+  taxes?: Taxes | null;
+  colis?: string;
+  clientAdresse?: string;
+  clientMf?: string;
+  livraison?: string;
 };
 
 /* ─────────── Reference data ─────────── */
@@ -60,6 +67,12 @@ function mapFacture(row: {
   incoterm: string;
   paiement: string;
   matieres: string[];
+  devise: string;
+  taxes: Taxes | null;
+  colis: string;
+  clientAdresse: string;
+  clientMf: string;
+  livraison: string;
   lignes: { idx: number; modele: string; desig: string; ref: string; couleur: string; qte: number; pu: number; mt: number }[];
   extras: { label: string; mt: number }[];
 }): FactureDomain {
@@ -82,6 +95,12 @@ function mapFacture(row: {
     incoterm: row.incoterm,
     paiement: row.paiement,
     matieres: row.matieres,
+    devise: row.devise,
+    taxes: row.taxes ?? null,
+    colis: row.colis,
+    clientAdresse: row.clientAdresse,
+    clientMf: row.clientMf,
+    livraison: row.livraison,
   };
 }
 
@@ -153,6 +172,12 @@ export async function saveFacture(f: FactureDomain): Promise<number> {
       incoterm: f.incoterm,
       paiement: f.paiement,
       matieres: f.matieres,
+      devise: f.devise || "EUR",
+      taxes: f.taxes ?? null,
+      colis: f.colis ?? "",
+      clientAdresse: f.clientAdresse ?? "",
+      clientMf: f.clientMf ?? "",
+      livraison: f.livraison ?? "",
       // Re-saving an invoice un-deletes it.
       deletedAt: null,
     };
@@ -283,4 +308,34 @@ export async function reattribuerClientFacture(num: string, type: string, client
     .update(facture)
     .set(key ? { clientKey: key, marque } : { clientKey: null })
     .where(and(eq(facture.num, num), eq(facture.type, type)));
+}
+
+/* ─────────── clients vus depuis la facture (modèle Lassanis) ─────────── */
+export type ClientFacture = { id: number; key: string; nom: string; adresse: string; mf: string; livraison: string; devise: string };
+
+export async function clientsFacture(): Promise<ClientFacture[]> {
+  const rows = await db.select().from(client).orderBy(client.nom);
+  return rows.map((c) => ({ id: c.id, key: c.key, nom: c.nom, adresse: c.adresse, mf: c.mf, livraison: c.livraison, devise: c.devise }));
+}
+
+export async function enregistrerClientFacture(c: Omit<ClientFacture, "id" | "key"> & { id?: number }): Promise<ClientFacture> {
+  const { resolveClientId } = await import("@/lib/services/commandes");
+  const nom = c.nom.trim();
+  if (!nom) throw new Error("La raison sociale est obligatoire");
+  const id = c.id ?? (await resolveClientId(nom));
+  if (!id) throw new Error("Client introuvable");
+  const val = { nom, adresse: c.adresse.trim(), mf: c.mf.trim().toUpperCase(), livraison: c.livraison.trim(), devise: c.devise };
+  await db.update(client).set(val).where(eq(client.id, id));
+  const [r] = await db.select().from(client).where(eq(client.id, id));
+  return { id: r.id, key: r.key, nom: r.nom, adresse: r.adresse, mf: r.mf, livraison: r.livraison, devise: r.devise };
+}
+
+/** Suppression refusée si le client porte déjà des commandes ou des factures. */
+export async function supprimerClientFacture(id: number) {
+  const [c] = await db.select().from(client).where(eq(client.id, id));
+  if (!c) return;
+  const [cmd] = await db.select({ id: commande.id }).from(commande).where(eq(commande.clientId, id)).limit(1);
+  const [fac] = await db.select({ id: facture.id }).from(facture).where(eq(facture.clientKey, c.key)).limit(1);
+  if (cmd || fac) throw new Error(`« ${c.nom} » a déjà des ${cmd ? "commandes" : "factures"} : il ne peut pas être supprimé (fusion possible dans Clients).`);
+  await db.delete(client).where(eq(client.id, id));
 }

@@ -9,6 +9,7 @@ import {
   setCostLineAction,
 } from "@/lib/actions/facturation";
 import type { LigneCoutee } from "@/lib/domain/graphiques";
+import type { Taxes } from "./taxes";
 
 /* ═══════════════════ TYPES ═══════════════════ */
 export type Ligne = {
@@ -39,6 +40,13 @@ export type Facture = {
   incoterm: string;
   paiement: string;
   matieres: string[];
+  /* modèle Lassanis (absents des anciennes factures) */
+  devise?: string;
+  taxes?: Taxes | null;
+  colis?: string;
+  clientAdresse?: string;
+  clientMf?: string;
+  livraison?: string;
 };
 /** Per-line cost entry stored in COUTS, keyed by `${id}|${type}` → lines[index] */
 export type CostLine = { lieu: "" | "interne" | "faconnier"; fac: string; cout: string };
