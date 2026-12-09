@@ -1,4 +1,5 @@
 import "server-only";
+import { estSalarieRh } from "@/lib/rh/employes";
 import { headers } from "next/headers";
 import { getSetting } from "@/lib/services/permissions";
 import { asc, eq } from "drizzle-orm";
@@ -6,6 +7,7 @@ import { db } from "@/lib/db";
 import { chaine, journee, modele, ouvriere, personnel } from "@/lib/db/schema";
 import * as rd from "@/lib/domain/rendement";
 import * as rp from "@/lib/domain/rendement-personne";
+import { listFusions } from "@/lib/services/identite-ouvrieres";
 
 /* Lectures du portail public. Pas de session : l'accès tient à la clé opaque
  * portée par le QR, et rien d'autre n'est exposé — ni prix, ni commande, ni
@@ -39,7 +41,7 @@ async function joursParPersonne() {
     if (g) g.push(e);
     else parChaine.set(l.chaineId, [e]);
   }
-  const cleDe = rp.resolveurIdentite(registre, lignes);
+  const cleDe = rp.resolveurIdentite(registre, lignes, await listFusions());
   // Effectif du jour : celui qu'elle a figé, sinon celui de sa chaîne (comme l'écran).
   return rp.regrouperParPersonne(
     journees.map((j) => ({
@@ -176,6 +178,9 @@ export type CarteQr = {
   cle: string;
   chaines: string[];
   general: number | null;
+  /** Jeton de la carte de l'espace salarié (module RH), s'il existe : la
+   * carte imprimée d'ici est alors LA carte unique, la même que celle du RH. */
+  jetonRh: string | null;
 };
 
 /** Une carte par personne effectivement affectée à une chaîne : imprimer un QR
@@ -198,6 +203,7 @@ export async function cartesQr(): Promise<CarteQr[]> {
     par.set(p.id, {
       personnelId: p.id, nom: p.nom, matricule: p.matricule, poste: p.fonction,
       cle: p.portailCle, chaines: [chaineNom], general: null,
+      jetonRh: estSalarieRh(p) ? (((p.rh as Record<string, unknown>)?.token as string) ?? null) : null,
     });
   }
 

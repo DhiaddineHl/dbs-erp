@@ -30,7 +30,7 @@ test("format par devise", () => {
 });
 
 test("devise inconnue → devise par défaut", () => {
-  assert.equal(deviseOu("USD"), "EUR");
+  assert.equal(deviseOu("CHF"), "EUR");
   assert.equal(deviseOu("TND"), "TND");
   assert.equal(deviseOu(null, "TND"), "TND");
 });

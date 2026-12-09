@@ -259,6 +259,14 @@ export function CommandesClient({
       .map((c) => `· ${c.of || "—"} — ${c.modele} (${c.client || "sans client"})`)
       .join("\n") + (lignes.length > 8 ? `\n· … et ${lignes.length - 8} autre(s)` : "");
 
+  /* Commandes TERMINÉES (livrées ET facturées) encore dans les listes : un clic
+     les coche, « 🗄 Archiver » les range (réversible, depuis Archives). */
+  const terminees = useMemo(() => commandes.filter((c) => c.cycle === "terminee"), [commandes]);
+  const cocherTerminees = () => {
+    setSelection(new Set(terminees.map((c) => c.id)));
+    toast.info(`${terminees.length} commande(s) terminée(s) cochée(s) : vérifiez puis « 🗄 Archiver ».`);
+  };
+
   const executer = (action: () => Promise<{ ok: boolean; error?: string }>, succes: string) =>
     start(async () => {
       const r = await action();
@@ -596,6 +604,9 @@ export function CommandesClient({
                   valeur={c.receptTissu}
                   onSave={(v) => enregistrer(c.id, "receptTissu", v)}
                 />
+                {/* Arrivée RÉELLE, remontée du magasin tissu : personne ne la
+                    retape, et elle n'écrase pas la date promise au-dessus. */}
+                <ArriveeTissu commande={c} />
                 <DatePlanning
                   label="Export"
                   valeur={c.dateExport}
@@ -840,6 +851,17 @@ export function CommandesClient({
             placeholder="Rechercher OF, modèle, client, réf…"
             className="h-8 w-64 bg-card"
           />
+          {terminees.length > 0 && (
+            <Button
+              size="sm"
+              variant="outline"
+              className="h-8 border-amber-300 bg-amber-50 text-amber-900 hover:bg-amber-100"
+              title="Livrées ET facturées : elles peuvent quitter les écrans opérationnels (archivage réversible, rien n'est effacé)"
+              onClick={cocherTerminees}
+            >
+              🗄 {terminees.length} terminée{terminees.length > 1 ? "s" : ""} à archiver
+            </Button>
+          )}
           <select
             value={statut}
             onChange={(e) => setStatut(e.target.value)}
@@ -1096,6 +1118,37 @@ function DatePlanning({
   );
 }
 
+/* Arrivée réelle du tissu, sous la date promise au planning.
+ *
+ * Le magasinier la saisit UNE fois, à la réception du lot ; elle remonte ici
+ * toute seule. On montre les deux dates, jamais une à la place de l'autre :
+ * « promis le 5, arrivé le 12 » est exactement ce que le planning doit voir. */
+function ArriveeTissu({ commande: c }: { commande: CommandeRow }) {
+  if (!c.tissuRecuLe) {
+    if (!c.receptTissu) return null;
+    return (
+      <span className="pl-10 text-[9px] text-muted-foreground" title="Aucun lot de tissu reçu pour cette commande">
+        pas encore arrivé
+      </span>
+    );
+  }
+  const r = c.tissuRetard;
+  const tard = r != null && r > 0;
+  return (
+    <span
+      className={`pl-10 text-[9px] font-semibold ${tard ? "text-warning-foreground" : "text-success-foreground"}`}
+      title={
+        `Tissu reçu au magasin le ${dateFr(c.tissuRecuLe)}` +
+        (r == null ? "" : r > 0 ? ` — ${r} jour(s) après la date prévue` : r < 0 ? ` — ${-r} jour(s) avant la date prévue` : " — le jour prévu") +
+        (c.matierePorteur ? ` (matière reçue sur ${c.matierePorteur})` : "")
+      }
+    >
+      ✓ reçu {dateFr(c.tissuRecuLe)}
+      {tard ? ` (+${r} j)` : ""}
+    </span>
+  );
+}
+
 /* Vue tissu compacte d'une commande : besoin (nomenclature) → affecté depuis
  * les lots → consommé, avec l'alerte de couverture et les lots d'origine.
  * C'est la réponse directe à « combien il faut / affecté / d'où vient le tissu »
@@ -1107,6 +1160,24 @@ function CelluleTissu({ commande: c }: { commande: CommandeRow }) {
     c.tissuConsomme > 0 ? [{ sens: "sortie", quantite: c.tissuConsomme }] : [],
   );
   const n2 = (n: number) => new Intl.NumberFormat("fr-FR", { maximumFractionDigits: 2 }).format(n);
+  /* OF réuni ou part : son tissu est réservé et suivi sur l'OF porteur. On
+   * n'affiche pas un second besoin (ni « Besoin non affecté ») qui ferait
+   * compter deux fois la même matière. */
+  if (c.matierePorteur) {
+    return (
+      <div className="flex flex-col gap-0.5 text-[11px]">
+        <span className="text-muted-foreground" title="Le besoin de cet OF est inclus dans celui de l'OF porteur.">
+          matière gérée par <b>{c.matierePorteur}</b>
+        </span>
+        {(c.tissuAffecte > 0 || c.tissuConsomme > 0) && (
+          <span className="tabular-nums text-muted-foreground">
+            affecté ici {n2(c.tissuAffecte)}
+            {c.tissuConsomme > 0 && ` · sorti ${n2(c.tissuConsomme)}`}
+          </span>
+        )}
+      </div>
+    );
+  }
   if (c.besoinTissu <= 0 && c.tissuAffecte <= 0) {
     return <span className="text-[11px] text-muted-foreground">—</span>;
   }
@@ -1115,7 +1186,7 @@ function CelluleTissu({ commande: c }: { commande: CommandeRow }) {
       <StatusBadge tone={cov.statut.tone}>{cov.statut.label}</StatusBadge>
       <span className="tabular-nums text-muted-foreground">
         besoin {n2(c.besoinTissu)} · affecté {n2(c.tissuAffecte)}
-        {c.tissuConsomme > 0 && ` · cons. ${n2(c.tissuConsomme)}`}
+        {c.tissuConsomme > 0 && ` · sorti ${n2(c.tissuConsomme)}`}
       </span>
       {c.tissuLots.length > 0 && (
         <span className="font-mono text-[10px] text-muted-foreground">{c.tissuLots.join(", ")}</span>

@@ -3,7 +3,6 @@ import { requireUser } from "@/lib/auth/server";
 import { qrSvg } from "@/lib/atelier/qr";
 import { BoutonImprimer } from "@/components/shared/bouton-imprimer";
 import { basePortail } from "@/lib/services/portail";
-import { ENTREPRISE } from "@/lib/entreprise";
 
 /* Affiche à imprimer et à coller au magasin : le QR ouvre la saisie mobile
  * des réceptions (/m/magasin). Le QR n'ouvre qu'une page : il faut ensuite
@@ -29,7 +28,7 @@ export default async function QrMagasinPage() {
       </div>
 
       <div className="rounded-3xl border-4 border-neutral-900 p-8 text-center">
-        <div className="text-sm font-bold uppercase tracking-[0.25em] text-neutral-500">{ENTREPRISE.nom} · Magasin produits finis</div>
+        <div className="text-sm font-bold uppercase tracking-[0.25em] text-neutral-500">Lassanis Tunisie · Magasin produits finis</div>
         <h1 className="mt-2 text-4xl font-black tracking-tight">Saisir une réception</h1>
         <p className="mt-1 text-base text-neutral-600">Production interne et façonniers — depuis votre téléphone</p>
 

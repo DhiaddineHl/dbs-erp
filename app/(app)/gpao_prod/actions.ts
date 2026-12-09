@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { enregistrerReglagesPaquets } from "@/lib/services/paquets";
 import { assertUser, userRole } from "@/lib/auth/server";
 import * as g from "@/lib/services/gpao";
 import * as at from "@/lib/services/atelier";
@@ -11,6 +12,7 @@ import * as ident from "@/lib/services/identite-ouvrieres";
 import { completerFiches } from "@/lib/services/identite-ouvrieres";
 import { normaliserParams, type ParamsUsine } from "@/lib/domain/cout-usine";
 import { type Devise, estDevise } from "@/lib/domain/montants";
+import { PAQUET_MAX, TAILLE_PAQUET_DEFAUT } from "@/lib/domain/paquets-heure";
 import type { journee as journeeTable } from "@/lib/db/schema";
 import type { JourneeOuvriere } from "@/lib/db/schema/gpao";
 
@@ -239,6 +241,7 @@ export async function saveModele(input: {
   qte: number;
   estimEff: number;
   commandeId?: number | null;
+  taillePaquet?: number;
 }) {
   try {
     await assertUser();
@@ -250,6 +253,8 @@ export async function saveModele(input: {
       qte: input.qte,
       estimEff: input.estimEff,
       commandeId: input.commandeId ?? null,
+      // 0 = ce modèle suit la taille de paquet réglée pour l'usine.
+      taillePaquet: Math.max(0, Math.min(PAQUET_MAX, Math.round(Number(input.taillePaquet) || 0))),
     };
     if (input.id) {
       await g.updateModele(input.id, champs);
@@ -294,9 +299,19 @@ export async function deleteModele(id: number) {
 
 /** Seuil d'alerte et cadence de rotation TV : réglés une fois, partagés par
  * tous les postes — l'atelier n'a pas à les reconfigurer écran par écran. */
-export async function enregistrerReglages(r: { seuilAlerte?: number; tvRotSec?: number }) {
+export async function enregistrerReglages(r: {
+  seuilAlerte?: number;
+  tvRotSec?: number;
+  suiviPaquets?: boolean;
+  taillePaquet?: number;
+}) {
   try {
     await assertUser();
+    // Un seul interrupteur pour tout le suivi par paquets (GPAO et coupe).
+    if (r.suiviPaquets !== undefined) await enregistrerReglagesPaquets({ actif: !!r.suiviPaquets });
+    if (r.taillePaquet !== undefined) {
+      await setSetting("gpao.taillePaquet", Math.max(1, Math.min(PAQUET_MAX, Math.round(r.taillePaquet) || TAILLE_PAQUET_DEFAUT)));
+    }
     if (r.seuilAlerte !== undefined) {
       await setSetting("gpao.seuilAlerte", Math.max(1, Math.min(200, Math.round(r.seuilAlerte))));
     }
@@ -494,6 +509,24 @@ export async function fusionnerFichesPersonnel(gardeId: number, autresIds: numbe
     const bilan = await ident.fusionnerFiches(gardeId, autresIds);
     for (const p of [PATH, "/qrouv", "/personnel"]) revalidatePath(p);
     return { ok: true as const, bilan };
+  } catch (e) {
+    return fail(e);
+  }
+}
+
+/* ─────────── pointage RH ↔ GPAO ─────────── */
+
+/** Présences du jour lues sur le pointage (module RH), pour les ouvrières de
+ * la journée : présente, absente, en congé, en retard — calculées par le même
+ * moteur que la paie. Lecture seule : rien n'est écrit dans la journée. */
+export async function presencesRh(date: string, personnelIds: number[]) {
+  try {
+    await assertUser();
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return { ok: true as const, presences: {} };
+    const ids = [...new Set(personnelIds.filter((x) => Number.isInteger(x) && x > 0))].slice(0, 500);
+    if (!ids.length) return { ok: true as const, presences: {} };
+    const { presencesDuJour } = await import("@/lib/rh/presences");
+    return { ok: true as const, presences: await presencesDuJour(date, ids) };
   } catch (e) {
     return fail(e);
   }

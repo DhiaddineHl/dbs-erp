@@ -15,7 +15,6 @@ import {
 import { DEVISES, formatMontant } from "@/lib/domain/montants";
 import { reattribuerClientAction, suggererClientAction } from "@/lib/actions/facturation";
 import type { SuggestionClient } from "@/lib/services/facturation";
-import { ENTREPRISE } from "@/lib/entreprise";
 
 export function DetailModal({
   facture: f,
@@ -65,8 +64,8 @@ export function DetailModal({
               {f.type === "avoir" ? "AVOIR " : "FACTURE "}N°{f.id}
             </div>
             <div className="dh-sub">
-              {(CLIENT_NAMES[f.client] || f.client) + " — " + fdate(f.date) + " — " + f.lignes.length + " article(s)"}
-              {f.tauxTva > 0 && ` — TVA ${f.tauxTva} % : ${fm(f.montantTva)} · TTC ${fm(f.totalTtc)}`}
+              {(CLIENT_NAMES[f.client] || f.clientRaw || f.client) + " — " + fdate(f.date) + " — " + f.lignes.length + " article(s)"}
+              {f.montantTva > 0 && ` — Taxes : ${fm(f.montantTva)} · TTC ${fm(f.totalTtc)}`}
             </div>
           </div>
           <button className="detail-close" onClick={onClose}>
@@ -145,7 +144,7 @@ export function DetailModal({
                     <td className="intern">
                       <select value={c.lieu} onChange={(e) => onLieu(i, e.target.value)}>
                         <option value="">— choisir —</option>
-                        <option value="interne">🏭 Interne {ENTREPRISE.nomCourt}</option>
+                        <option value="interne">🏭 Interne Lassanis Tunisie</option>
                         <option value="faconnier">🤝 Façonnier</option>
                       </select>
                     </td>
@@ -266,7 +265,7 @@ function ClientReattribution({ facture: f, toast }: { facture: Facture; toast: (
     >
       <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 8 }}>
         <span style={{ fontSize: 12, fontWeight: 700 }}>
-          Client : {CLIENT_NAMES[f.client] || f.client || "AUTRE"}
+          Client : {CLIENT_NAMES[f.client] || f.clientRaw || f.client || "AUTRE"}
           {estAutre && <span style={{ color: "var(--gold, #C9A227)" }}> — à rattacher</span>}
         </span>
         <button

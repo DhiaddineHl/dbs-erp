@@ -1,7 +1,7 @@
 import "server-only";
 import { asc, desc, eq, inArray } from "drizzle-orm";
 import { db } from "@/lib/db";
-import { commande, tissuAffectation, tissuEmplacement, tissuLot, tissuMouvement, tissuReception, tissuRouleau } from "@/lib/db/schema";
+import { client as clientFiche, commande, tissuAffectation, tissuEmplacement, tissuLot, tissuMouvement, tissuReception, tissuRouleau } from "@/lib/db/schema";
 import * as tx from "@/lib/domain/tissu";
 import * as rl from "@/lib/domain/rouleau";
 import type { LigneTissu } from "@/lib/domain/feux";
@@ -38,6 +38,8 @@ export type RouleauLot = {
   emplacement: string;
   observations: string;
   valide: boolean;
+  /** Étiquette posée, métrage à saisir au scan (statut a_mesurer ou annule). */
+  aMesurer: boolean;
   bilan: rl.BilanRouleau;
 };
 
@@ -67,8 +69,13 @@ export type LotRow = {
   nbRouleaux: number | null;
   controle: string;
   note: string;
-  /** Client (donneur d'ordre) et BL du bon de réception. */
+  /** Client (donneur d'ordre) : nom ACTUEL de la fiche quand la réception y
+   * est rattachée, sinon le nom saisi à l'époque. */
   client: string;
+  /** Fiche Clients de la réception (null = à rattacher). */
+  clientId: number | null;
+  /** Nom tel que saisi à la réception (historique). */
+  clientSaisi: string;
   blClient: string;
   quantiteAnnoncee: number | null;
   laizeAnnoncee: number | null;
@@ -87,6 +94,15 @@ export type LotRow = {
   mouvements: MouvementRow[];
   /** Rouleaux physiques (vide = lot suivi en bloc, sans étiquette par rouleau). */
   rouleaux: RouleauLot[];
+  /** Tissu des rouleaux sorti et pas encore revenu / déclaré (en coupe). */
+  enCoupe: number;
+  /** Rouleaux étiquetés dont le métrage reste à saisir au scan. */
+  aMesurer: number;
+  archive: boolean;
+  archiveLe: string;
+  archivePar: string;
+  /** "" = lot actif ; archivé à la main ; ou épuisé (rangé d'office). */
+  rangement: tx.RangementLot;
 };
 
 export type ReceptionRow = {
@@ -94,7 +110,10 @@ export type ReceptionRow = {
   numero: string;
   date: string;
   fournisseur: string;
+  /** Nom actuel de la fiche client (ou le nom saisi, si non rattachée). */
   client: string;
+  clientId: number | null;
+  clientSaisi: string;
   blClient: string;
   observations: string;
   piecesJointes: string[];
@@ -141,13 +160,19 @@ export async function listLots(): Promise<LotRow[]> {
       receptionDate: tissuReception.date,
       fournisseur: tissuReception.fournisseur,
       client: tissuReception.client,
+      clientId: tissuReception.clientId,
+      clientNom: clientFiche.nom,
       blClient: tissuReception.blClient,
       commandeFournisseur: tissuReception.commandeFournisseur,
       lotFournisseur: tissuLot.lotFournisseur,
       codeCouleur: tissuLot.codeCouleur,
+      archive: tissuLot.archive,
+      archiveLe: tissuLot.archiveLe,
+      archivePar: tissuLot.archivePar,
     })
     .from(tissuLot)
     .leftJoin(tissuReception, eq(tissuLot.receptionId, tissuReception.id))
+    .leftJoin(clientFiche, eq(tissuReception.clientId, clientFiche.id))
     .orderBy(asc(tissuLot.identifiant));
 
   if (lots.length === 0) return [];
@@ -173,6 +198,21 @@ export async function listLots(): Promise<LotRow[]> {
     const a = parAff.get(l.id) ?? [];
     const m = parMvt.get(l.id) ?? [];
     const bilan = tx.bilanLot(l.quantiteRecue, a, m);
+    const rls = (parRouleau.get(l.id) ?? []).map(({ r, emplacement }) => ({
+      id: r.id,
+      code: r.code,
+      statut: r.statut,
+      metrageInitial: r.metrageInitial,
+      laize: r.laize,
+      poids: r.poids,
+      emplacement: emplacement ?? "",
+      observations: r.observations,
+      valide: r.valideLe != null,
+      aMesurer: r.aMesurer,
+      bilan: rl.bilanRouleau(r.metrageInitial, parRouleauMvt.get(r.id) ?? []),
+    }));
+    const aMesurer = rls.filter((r) => r.statut === "a_mesurer").length;
+    const enCoupe = Math.round(rls.reduce((s, r) => s + r.bilan.enCoupe, 0) * 100) / 100;
     return {
       id: l.id,
       receptionId: l.receptionId,
@@ -190,7 +230,9 @@ export async function listLots(): Promise<LotRow[]> {
       nbRouleaux: l.nbRouleaux,
       controle: l.controle,
       note: l.note,
-      client: l.client ?? "",
+      client: l.clientNom ?? l.client ?? "",
+      clientId: l.clientId ?? null,
+      clientSaisi: l.client ?? "",
       blClient: l.blClient ?? "",
       commandeFournisseur: l.commandeFournisseur ?? "",
       lotFournisseur: l.lotFournisseur,
@@ -202,12 +244,15 @@ export async function listLots(): Promise<LotRow[]> {
       /* Contrôle par rouleau : les vrais rouleaux font foi dès qu'ils existent. */
       ecarts: tx.ecartsReception({
         ...l,
+        aMesurer,
         rouleaux: (parRouleau.get(l.id) ?? []).length
-          ? (parRouleau.get(l.id) ?? []).map(({ r }) => ({ n: r.code, annonce: r.metrageAnnonce, mesure: r.metrageInitial, laize: r.laize, defauts: r.observations }))
+          ? (parRouleau.get(l.id) ?? [])
+              .filter(({ r }) => !r.aMesurer)
+              .map(({ r }) => ({ n: r.code, annonce: r.metrageAnnonce, mesure: r.metrageInitial, laize: r.laize, defauts: r.observations }))
           : (l.rouleaux ?? []),
       }),
       bilan,
-      statut: tx.statutLot(bilan),
+      statut: tx.statutLot(bilan, aMesurer),
       affectations: a.map((x) => ({
         id: x.id,
         commandeId: x.commandeId,
@@ -232,18 +277,13 @@ export async function listLots(): Promise<LotRow[]> {
         annuleId: x.annuleId,
         annule: annules.has(x.id),
       })),
-      rouleaux: (parRouleau.get(l.id) ?? []).map(({ r, emplacement }) => ({
-        id: r.id,
-        code: r.code,
-        statut: r.statut,
-        metrageInitial: r.metrageInitial,
-        laize: r.laize,
-        poids: r.poids,
-        emplacement: emplacement ?? "",
-        observations: r.observations,
-        valide: r.valideLe != null,
-        bilan: rl.bilanRouleau(r.metrageInitial, parRouleauMvt.get(r.id) ?? []),
-      })),
+      rouleaux: rls,
+      enCoupe,
+      aMesurer,
+      archive: l.archive,
+      archiveLe: iso(l.archiveLe),
+      archivePar: l.archivePar,
+      rangement: tx.rangementLot({ archive: l.archive, bilan, enCoupe, aMesurer }),
     };
   });
 }
@@ -251,16 +291,22 @@ export async function listLots(): Promise<LotRow[]> {
 /** Réceptions (bons) avec leurs lots — pour l'écran de réception et l'historique. */
 export async function listReceptions(): Promise<ReceptionRow[]> {
   const [receptions, lots] = await Promise.all([
-    db.select().from(tissuReception).orderBy(desc(tissuReception.date), desc(tissuReception.id)),
+    db
+      .select({ r: tissuReception, clientNom: clientFiche.nom })
+      .from(tissuReception)
+      .leftJoin(clientFiche, eq(tissuReception.clientId, clientFiche.id))
+      .orderBy(desc(tissuReception.date), desc(tissuReception.id)),
     listLots(),
   ]);
   const parReception = groupBy(lots, (l) => l.receptionId);
-  return receptions.map((r) => ({
+  return receptions.map(({ r, clientNom }) => ({
     id: r.id,
     numero: r.numero,
     date: dISO(r.date),
     fournisseur: r.fournisseur,
-    client: r.client,
+    client: clientNom ?? r.client,
+    clientId: r.clientId,
+    clientSaisi: r.client,
     blClient: r.blClient,
     observations: r.observations,
     piecesJointes: r.piecesJointes ? r.piecesJointes.split(",").filter(Boolean) : [],
@@ -334,14 +380,28 @@ export async function commandesPourAffectation() {
  * (nomenclature) est calculé ailleurs (fiche commande) ; ici on ne remonte que
  * ce que le magasin par lots sait : affecté / consommé / lots d'origine.
  * Sert à la vue « tissu » de la commande et aux alertes. */
-export type CouvertureTissuCommande = { affecte: number; consomme: number; lots: string[] };
+export type CouvertureTissuCommande = {
+  affecte: number;
+  consomme: number;
+  lots: string[];
+  /** Date de réception du DERNIER lot arrivé pour cette commande ("" si
+   * aucun). C'est la date réelle d'arrivée du tissu : le magasin la saisit
+   * une fois, à la réception, et tous les écrans la lisent ici. */
+  dateReception: string;
+};
 
 export async function couvertureTissuParCommande(): Promise<Map<number, CouvertureTissuCommande>> {
   const [affs, mvts] = await Promise.all([
     db
-      .select({ commandeId: tissuAffectation.commandeId, quantite: tissuAffectation.quantite, ident: tissuLot.identifiant })
+      .select({
+        commandeId: tissuAffectation.commandeId,
+        quantite: tissuAffectation.quantite,
+        ident: tissuLot.identifiant,
+        dateReception: tissuReception.date,
+      })
       .from(tissuAffectation)
-      .leftJoin(tissuLot, eq(tissuAffectation.lotId, tissuLot.id)),
+      .leftJoin(tissuLot, eq(tissuAffectation.lotId, tissuLot.id))
+      .leftJoin(tissuReception, eq(tissuLot.receptionId, tissuReception.id)),
     db
       .select({ id: tissuMouvement.id, commandeId: tissuMouvement.commandeId, sens: tissuMouvement.sens, quantite: tissuMouvement.quantite, annuleId: tissuMouvement.annuleId })
       .from(tissuMouvement)
@@ -352,7 +412,7 @@ export async function couvertureTissuParCommande(): Promise<Map<number, Couvertu
   const get = (id: number) => {
     let e = out.get(id);
     if (!e) {
-      e = { affecte: 0, consomme: 0, lots: [] };
+      e = { affecte: 0, consomme: 0, lots: [], dateReception: "" };
       out.set(id, e);
     }
     return e;
@@ -362,11 +422,18 @@ export async function couvertureTissuParCommande(): Promise<Map<number, Couvertu
     const e = get(a.commandeId);
     e.affecte += a.quantite;
     if (a.ident && !e.lots.includes(a.ident)) e.lots.push(a.ident);
+    // La plus RÉCENTE : le tissu d'une commande est complet quand le dernier
+    // lot est arrivé. Les dates sont en ISO, l'ordre alphabétique suffit.
+    const d = a.dateReception ?? "";
+    if (d && d > e.dateReception) e.dateReception = d;
   }
+  // Sorti NET : un retour au magasin annule la part correspondante de la sortie.
   for (const m of mvts) {
-    if (m.commandeId == null || m.sens !== "sortie") continue;
-    get(m.commandeId).consomme += m.quantite;
+    if (m.commandeId == null) continue;
+    if (m.sens === "sortie") get(m.commandeId).consomme += m.quantite;
+    else if (m.sens === "retour") get(m.commandeId).consomme -= m.quantite;
   }
+  for (const e of out.values()) e.consomme = Math.max(0, Math.round(e.consomme * 100) / 100);
   return out;
 }
 

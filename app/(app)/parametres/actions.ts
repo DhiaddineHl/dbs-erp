@@ -1,6 +1,8 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { setSociete } from "@/lib/services/societe";
+import type { Societe } from "@/lib/societe";
 import { assertAdmin } from "@/lib/auth/server";
 import { CLE_ROLE, estRoleBuiltin, type AppRole } from "@/lib/auth/permissions";
 import * as users from "@/lib/services/users";
@@ -84,6 +86,22 @@ export async function setPrixFaconAction(value: number): Promise<ActionResult> {
     await setSetting("prixFacon", value);
     await journaliser("modification", "Paramètres", `prix façon par défaut → ${value} €`);
     revalidatePath("/parametres");
+    return { ok: true };
+  } catch (e) {
+    return fail(e);
+  }
+}
+
+/* ─────────── fiche société ─────────── */
+
+export async function setSocieteAction(input: Societe): Promise<ActionResult> {
+  try {
+    await assertAdmin();
+    if (!String(input.adresse ?? "").trim()) throw new Error("L'adresse est obligatoire");
+    if (!String(input.matriculeFiscal ?? "").trim()) throw new Error("Le matricule fiscal est obligatoire");
+    const s = await setSociete(input);
+    await journaliser("modification", "Paramètres", `fiche société → ${s.raisonSociale}, ${s.adresse}, MF ${s.matriculeFiscal}`);
+    revalidatePath("/", "layout");
     return { ok: true };
   } catch (e) {
     return fail(e);

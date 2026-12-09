@@ -9,8 +9,10 @@ import {
   Layers,
   Boxes,
   Scissors,
+  Tags,
   PencilRuler,
   Landmark,
+  FileStack,
   ClipboardList as ClipboardListIcon,
   CalendarDays,
   Factory,
@@ -30,6 +32,9 @@ import {
   ListChecks,
   Settings,
   MessageCircle,
+  Globe,
+  Truck,
+  Clock,
 } from "lucide-react";
 
 export type NavItem = {
@@ -74,6 +79,7 @@ export const NAV_STRUCTURE: NavGroup[] = [
       { id: "clients", label: "Clients", href: "/clients", icon: Building2 },
       { id: "commandes", label: "Commandes", href: "/commandes", icon: Package },
       { id: "facon", label: "Façonniers", href: "/facon", icon: Handshake },
+      { id: "portails", label: "Portails extérieurs", href: "/portails", icon: Globe },
     ],
   },
   {
@@ -81,6 +87,7 @@ export const NAV_STRUCTURE: NavGroup[] = [
     stage: 2,
     items: [
       { id: "dt", label: "Direction Technique", href: "/dt", icon: Landmark },
+      { id: "modeles", label: "Fiches modèles", href: "/modeles", icon: FileStack },
       { id: "modelisme", label: "Bureau Modélisme", href: "/modelisme", icon: PencilRuler },
       { id: "nomen", label: "Nomenclature", href: "/nomen", icon: ClipboardListIcon },
       { id: "magtissu", label: "Magasin Tissu", href: "/magtissu", icon: Layers },
@@ -90,13 +97,17 @@ export const NAV_STRUCTURE: NavGroup[] = [
   {
     label: "3 · Préparation atelier",
     stage: 3,
-    items: [{ id: "coupe", label: "Service Coupe", href: "/coupe", icon: Scissors }],
+    items: [
+      { id: "coupe", label: "Service Coupe", href: "/coupe", icon: Scissors },
+      { id: "paquets", label: "Suivi paquets", href: "/paquets", icon: Tags },
+    ],
   },
   {
     label: "Méthodes",
     items: [
       { id: "planning", label: "Planning général", href: "/planning", icon: CalendarDays },
       { id: "planfacon", label: "Plan façonnier", href: "/planfacon", icon: Handshake },
+      { id: "suivi_st", label: "Suivi sous-traitants", href: "/suivi_st", icon: Truck },
     ],
   },
   {
@@ -111,6 +122,12 @@ export const NAV_STRUCTURE: NavGroup[] = [
        * l'adresse /br y redirige, le droit « br » donne toujours accès. */
       { id: "br", label: "Réception ST", href: "/magasin?onglet=receptions", icon: PackageCheck, masque: true },
     ],
+  },
+  {
+    /* Ex-PilotRH, fusionné : pointage, absences, retards, congés, paie,
+     * discipline, notes de service. Mêmes fiches que « Personnel ». */
+    label: "Ressources humaines",
+    items: [{ id: "rh", label: "RH · Pointage & paie", href: "/rh", icon: Clock }],
   },
   {
     label: "5 · Magasin & Export",
@@ -155,12 +172,15 @@ const SUBTITLES: Record<string, string> = {
   clients: "Répertoire clients — base de la facturation",
   commandes: "Commandes clients — prix, marges, tailles, OF",
   facon: "Référentiel des façonniers",
+  portails: "Liens et QR des clients et des sous-traitants",
   dt: "Tête de série, OK production et feu vert de lancement",
+  modeles: "Dossiers techniques clients importés : nomenclature, mesures, vigilance",
   modelisme: "Patronage et tirage des tracés avant coupe",
   nomen: "Consommations tissu et besoins par commande",
   magtissu: "Réception, métrage et contrôle du tissu",
   magfour: "Réception des fournitures par référence",
   coupe: "Planning coupe — commandes au tissu libéré",
+  paquets: "Où en est chaque paquet, de la coupe à l'assemblage",
   planning: "Carnet de commandes côté planning — affectation, tissu, export",
   gpao_prod: "Suivi journalier, chaînes, modèles, rendement",
   br: "Bons de réception façonniers, contrôle qualité",
@@ -171,8 +191,10 @@ const SUBTITLES: Record<string, string> = {
   archives: "Commandes livrées, délais réels",
   tracabilite: "Cycle de vie complet d'une commande, imprimable",
   planfacon: "Charge mensuelle par façonnier, reste à produire",
+  suivi_st: "Déclarations des ateliers, livraisons à valider, rapports de coupe",
   prevexport: "Échéancier des exports et statut logistique",
   personnel: "Registre de l'atelier, matricules et rattachement aux chaînes",
+  rh: "Pointage, présences, absences, retards, congés, paie, discipline et notes de service",
   operations: "Catalogue des opérations et temps standards",
   qrouv: "QR de rendement par ouvrière, imprimables",
   journal: "Qui a fait quoi, et quand",

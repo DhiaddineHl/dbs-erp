@@ -1,5 +1,4 @@
 import Link from "next/link";
-import { ENTREPRISE } from "@/lib/entreprise";
 
 /* Habillage commun des écrans mobiles du magasin tissu : gros boutons, gros
  * chiffres, lisibles avec des gants et en plein jour. */
@@ -22,7 +21,7 @@ export function Cadre({ children, retour }: { children: React.ReactNode; retour?
 }
 
 export function Entete({ utilisateur, titre }: { utilisateur: string; titre: string }) {
-  return <div className="text-[11px] font-semibold uppercase tracking-widest text-slate-500">{ENTREPRISE.nom} · {titre} · {utilisateur}</div>;
+  return <div className="text-[11px] font-semibold uppercase tracking-widest text-slate-500">Lassanis Tunisie · {titre} · {utilisateur}</div>;
 }
 
 export function Info({ label, v, u, fort }: { label: string; v: number | string; u?: string; fort?: boolean }) {
@@ -37,6 +36,8 @@ export function Info({ label, v, u, fort }: { label: string; v: number | string;
 }
 
 export const TONS_STATUT: Record<string, string> = {
+  a_mesurer: "bg-amber-200 text-amber-950",
+  annule: "bg-slate-200 text-slate-500 line-through",
   en_attente: "bg-amber-100 text-amber-900",
   en_stock: "bg-emerald-100 text-emerald-900",
   sorti: "bg-sky-100 text-sky-900",

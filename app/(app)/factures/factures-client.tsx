@@ -1,5 +1,6 @@
 "use client";
 
+import type { ClientFacture } from "@/lib/services/facturation";
 import { useCallback, useRef, useState } from "react";
 import "./facturation.css";
 import {
@@ -39,10 +40,11 @@ import {
   formatMontants,
   totaliser,
 } from "@/lib/domain/montants";
-import { ENTREPRISE } from "@/lib/entreprise";
 
 /** Symbole et formateur d'une devise — chaque groupe affiche la sienne. */
 const formateurs = (d: Devise) => ({ sym: DEVISES[d].symbole, fm: (n: number) => formatMontant(n, d) });
+import { SelecteurPeriode, usePeriode } from "@/components/shared/selecteur-periode";
+import { anneesDisponibles, dansPeriode, memePeriodeAnPasse, moisDeLaPeriode, type Periode, variation } from "@/lib/domain/periode";
 
 type Tab = "dashboard" | "registre" | "generateur" | "encaissements" | "relances" | "marges" | "stats" | "rapports";
 
@@ -69,13 +71,31 @@ type Props = {
   encaissements: EncaissementRow[];
   comptes: { id: number; libelle: string }[];
   taux: TauxChange[];
+  clients: ClientFacture[];
 };
 
-export default function FacturesClient({ factures, couts, deleted, encaissements, comptes, taux }: Props) {
+export default function FacturesClient({ factures, couts, deleted, encaissements, comptes, taux, clients }: Props) {
   const store = useFactStore({ factures, couts, deleted });
-  const vue = useVueDevise();
-  const vueF = vueFactures(store.all(), store.couts, vue, taux);
+  const vueDevise = useVueDevise();
   const [tab, setTab] = useState<Tab>("dashboard");
+  /* UNE période pour tout l'écran : tableau de bord, registre, marges,
+   * statistiques et rapports calculent tous sur elle. Le générateur garde
+   * toutes les factures (la numérotation ne dépend pas du filtre), et les
+   * relances montrent tout ce qui reste dû, quelle que soit l'année. */
+  const [periode, setPeriode] = usePeriode("factures");
+  const annees = anneesDisponibles(factures.map((f) => f.date));
+  const enPeriode: FactStore = { ...store, all: () => store.all().filter((f) => dansPeriode(f.date, periode)) };
+  // Chiffre d'affaires de la période, par devise ou converti (vue devise).
+  const vueF = vueFactures(enPeriode.all(), store.couts, vueDevise, taux);
+  const anPasse = memePeriodeAnPasse(periode);
+  // Pas de comparaison quand l'an passé n'a aucune facture : « — vs 0 € » n'apprend rien.
+  const listeAnPasse = anPasse ? store.all().filter((f) => dansPeriode(f.date, anPasse)) : [];
+  const vueAnPasse = listeAnPasse.length ? vueFactures(listeAnPasse, store.couts, vueDevise, taux) : null;
+  const anPasseDe = (d: Devise): Facture[] | null => {
+    const g = vueAnPasse?.groupes.find((x) => x.devise === d);
+    return g && g.factures.length ? g.factures : null;
+  };
+  const avecPeriode = tab !== "generateur" && tab !== "relances";
   const [detail, setDetail] = useState<Facture | null>(null);
   const [seed, setSeed] = useState<{ facture: Facture | null; key: number }>({ facture: null, key: 0 });
 
@@ -122,6 +142,16 @@ export default function FacturesClient({ factures, couts, deleted, encaissements
         ))}
       </div>
 
+      {avecPeriode && (
+        <div className="periode-bar" style={{ padding: "12px 28px 0" }}>
+          <SelecteurPeriode periode={periode} onChange={setPeriode} annees={annees} />
+          {tab === "encaissements" && (
+            <div style={{ fontSize: 11, color: "var(--slate)", marginTop: 4 }}>
+              Factures de la période, plus toutes celles qui restent dues quelle que soit leur année.
+            </div>
+          )}
+        </div>
+      )}
       {TABS_CA.includes(tab) && (
         <div className="page" style={{ paddingBottom: 0 }}>
           <VueDeviseSelect />
@@ -133,13 +163,29 @@ export default function FacturesClient({ factures, couts, deleted, encaissements
           )}
         </div>
       )}
+      {tab === "relances" && (
+        <div style={{ padding: "12px 28px 0", fontSize: 11, color: "var(--slate)" }}>
+          Les relances montrent tout ce qui reste dû, quelle que soit l&apos;année de la facture.
+        </div>
+      )}
+
       {tab === "dashboard" && (
-        <ParDevise vue={vueF.groupes}>{(g) => <Dashboard groupe={g} onSeeAll={() => setTab("registre")} />}</ParDevise>
+        <ParDevise vue={vueF.groupes}>
+          {(g) => (
+            <Dashboard
+              groupe={g}
+              periode={periode}
+              anPasse={anPasseDe(g.devise)}
+              libelleAnPasse={anPasse?.label ?? ""}
+              onSeeAll={() => setTab("registre")}
+            />
+          )}
+        </ParDevise>
       )}
       {tab === "registre" && (
-        <Registre store={store} taux={taux} onView={viewFacture} onMarges={setDetail} toast={toast} />
+        <Registre store={enPeriode} taux={taux} onView={viewFacture} onMarges={setDetail} toast={toast} />
       )}
-      {tab === "generateur" && <Generateur key={seed.key} store={store} seed={seed.facture} toast={toast} />}
+      {tab === "generateur" && <Generateur key={seed.key} store={store} seed={seed.facture} toast={toast} clients={clients} />}
       {tab === "marges" && (
         <ParDevise vue={vueF.groupes}>
           {(g) => (
@@ -152,10 +198,10 @@ export default function FacturesClient({ factures, couts, deleted, encaissements
           )}
         </ParDevise>
       )}
-      {tab === "encaissements" && <Encaissements lignes={encaissements} comptes={comptes} toast={toast} />}
+      {tab === "encaissements" && <Encaissements lignes={encaissements} comptes={comptes} toast={toast} periode={periode} />}
       {tab === "relances" && <Relances lignes={encaissements} comptes={comptes} toast={toast} />}
       {tab === "stats" && <ParDevise vue={vueF.groupes}>{(g) => <Stats groupe={g} />}</ParDevise>}
-      {tab === "rapports" && <ParDevise vue={vueF.groupes}>{(g) => <Rapports groupe={g} />}</ParDevise>}
+      {tab === "rapports" && <ParDevise vue={vueF.groupes}>{(g) => <Rapports groupe={g} periode={periode} />}</ParDevise>}
 
       {detail && (
         <DetailModal
@@ -199,9 +245,24 @@ function ParDevise({ vue, children }: { vue: GroupeDevise[]; children: (g: Group
 }
 
 /* ═══════════════════ DASHBOARD ═══════════════════ */
-function Dashboard({ groupe, onSeeAll }: { groupe: GroupeDevise; onSeeAll: () => void }) {
+function Dashboard({
+  groupe,
+  periode,
+  anPasse,
+  libelleAnPasse,
+  onSeeAll,
+}: {
+  groupe: GroupeDevise;
+  periode: Periode;
+  /** Factures de la même période un an plus tôt, dans la devise du groupe (null = rien à comparer). */
+  anPasse: Facture[] | null;
+  libelleAnPasse: string;
+  onSeeAll: () => void;
+}) {
   const all = groupe.factures;
   const { sym, fm } = formateurs(groupe.devise);
+  const netDe = (l: Facture[]) => l.reduce((s, f) => s + (f.type === "facture" ? f.total : f.type === "avoir" ? -f.total : 0), 0);
+  const pcsDe = (l: Facture[]) => l.filter((f) => f.type === "facture").reduce((s, f) => s + f.pieces, 0);
   const fs = all.filter((f) => f.type === "facture");
   const avsArr = all.filter((f) => f.type === "avoir");
   const ca = fs.reduce((s, f) => s + f.total, 0);
@@ -228,15 +289,21 @@ function Dashboard({ groupe, onSeeAll }: { groupe: GroupeDevise; onSeeAll: () =>
   const sorted = Object.entries(byClient).sort((a, b) => b[1] - a[1]);
   const maxCA = sorted[0]?.[1] || 1;
 
+  /* Mois par mois, clé AAAA-MM : sur une période à cheval sur deux années,
+   * janvier 2026 et janvier 2027 restent deux barres distinctes. */
   const mois: Record<string, number> = {};
+  for (const k of moisDeLaPeriode(periode, all.map((f) => f.date))) mois[k] = 0;
   fs.forEach((f) => {
     const k = f.date.substring(0, 7);
     mois[k] = (mois[k] || 0) + f.total;
   });
   avsArr.forEach((f) => {
     const k = f.date.substring(0, 7);
-    if (mois[k]) mois[k] -= f.total;
+    mois[k] = (mois[k] || 0) - f.total;
   });
+  const varNet = anPasse ? variation(net, netDe(anPasse)) : null;
+  const varPcs = anPasse ? variation(pcs, pcsDe(anPasse)) : null;
+  const plusieursAnnees = new Set(Object.keys(mois).map((k) => k.slice(0, 4))).size > 1;
   const maxM = Math.max(...Object.values(mois), 1);
   const MOIS_FR_S = ["Jan", "Fév", "Mar", "Avr", "Mai", "Juin", "Juil", "Août", "Sep", "Oct", "Nov", "Déc"];
 
@@ -247,23 +314,25 @@ function Dashboard({ groupe, onSeeAll }: { groupe: GroupeDevise; onSeeAll: () =>
     <div className="page">
       <div className="kpi-grid">
         <div className="kpi-card">
-          <div className="kpi-label">CA net HT 2026</div>
+          <div className="kpi-label">CA net HT — {periode.court}</div>
           <div className="kpi-value">{fm(net)}</div>
           <div className="kpi-sub">
             {fs.length} factures − {avsArr.length} avoirs ({fm(av)})
           </div>
+          {anPasse && <ComparaisonAnPasse v={varNet} base={fm(netDe(anPasse))} libelle={libelleAnPasse} />}
         </div>
         <div className="kpi-card">
           <div className="kpi-label">Pièces livrées</div>
           <div className="kpi-value gold">{nbI(pcs)}</div>
-          <div className="kpi-sub">PMP global {fm(net / pcs)}/pièce</div>
+          <div className="kpi-sub">PMP global {pcs ? `${fm(net / pcs)}` : "—"}/pièce</div>
+          {anPasse && <ComparaisonAnPasse v={varPcs} base={`${nbI(pcsDe(anPasse))} pcs`} libelle={libelleAnPasse} />}
         </div>
         <div className="kpi-card">
           <div className="kpi-label">Fournitures facturées</div>
           <div className="kpi-value" style={{ color: "var(--slate)" }}>
             {fm(fourn)}
           </div>
-          <div className="kpi-sub">{((fourn / net) * 100).toFixed(1)}% du CA net</div>
+          <div className="kpi-sub">{net ? ((fourn / net) * 100).toFixed(1) : "0.0"}% du CA net</div>
         </div>
         <div className="kpi-card">
           <div className="kpi-label">Saisie des marges</div>
@@ -291,16 +360,17 @@ function Dashboard({ groupe, onSeeAll }: { groupe: GroupeDevise; onSeeAll: () =>
           ))}
         </div>
         <div className="chart-card">
-          <div className="chart-title">CA net par mois 2026</div>
+          <div className="chart-title">CA net par mois — {periode.court}</div>
           {Object.entries(mois)
             .sort()
             .map(([k, v]) => (
               <div className="bar-row" key={k}>
                 <div className="bar-label" style={{ width: 70 }}>
                   {MOIS_FR_S[+k.substring(5) - 1] || k}
+                  {plusieursAnnees ? ` ${k.substring(2, 4)}` : ""}
                 </div>
                 <div className="bar-track">
-                  <div className="bar-fill" style={{ width: `${((v / maxM) * 100).toFixed(1)}%`, background: "var(--navy)" }} />
+                  <div className="bar-fill" style={{ width: `${(Math.max(0, v / maxM) * 100).toFixed(1)}%`, background: "var(--navy)" }} />
                 </div>
                 <div className="bar-value">{fm(v)}</div>
               </div>
@@ -402,7 +472,7 @@ function Dashboard({ groupe, onSeeAll }: { groupe: GroupeDevise; onSeeAll: () =>
               <tr key={fid(f)}>
                 <td className="mono">{fid(f)}</td>
                 <td>
-                  <strong>{CLIENT_NAMES[f.client] || f.client}</strong>
+                  <strong>{CLIENT_NAMES[f.client] || f.clientRaw || f.client}</strong>
                 </td>
                 <td>{fdate(f.date)}</td>
                 <td className="mono">{nbI(f.pieces)}</td>
@@ -536,7 +606,7 @@ function Registre({
                 </td>
                 <td>{fdate(f.date)}</td>
                 <td>
-                  <strong>{CLIENT_NAMES[f.client] || f.client}</strong>
+                  <strong>{CLIENT_NAMES[f.client] || f.clientRaw || f.client}</strong>
                 </td>
                 <td className="mono">{nbI(f.pieces)}</td>
                 <td className="mono">{f.fournitures ? formatMontant(f.fournitures, f.devise) : "—"}</td>
@@ -625,7 +695,7 @@ function Marges({ groupe, onOpen }: { groupe: GroupeDevise; onOpen: (f: Facture)
     <div className="page">
       <div className="info-box">
         <strong style={{ color: "var(--navy)" }}>Cliquez sur une facture pour l&apos;ouvrir</strong> et renseigner,
-        article par article : où la pièce a été fabriquée (<span className="tag tag-navy">Interne {ENTREPRISE.nomCourt}</span> ou{" "}
+        article par article : où la pièce a été fabriquée (<span className="tag tag-navy">Interne Lassanis Tunisie</span> ou{" "}
         <span className="tag tag-gold">Façonnier</span>). Pour l&apos;<strong>interne</strong>, le coût prend
         automatiquement le prix de facturation (marge nulle) ; pour un <strong>façonnier</strong>, saisissez le prix de
         façon payé. <span className="mono">Marge = CA facturé − Fournitures − Σ(Qté × Coût/pièce)</span>
@@ -707,7 +777,7 @@ function Marges({ groupe, onOpen }: { groupe: GroupeDevise; onOpen: (f: Facture)
                   </td>
                   <td>{fdate(f.date)}</td>
                   <td>
-                    {CLIENT_NAMES[f.client] || f.client} {isAv && <span className="tag tag-red">Avoir</span>}
+                    {CLIENT_NAMES[f.client] || f.clientRaw || f.client} {isAv && <span className="tag tag-red">Avoir</span>}
                   </td>
                   <td className="mono">{f.lignes.length}</td>
                   <td className="mono" style={{ fontWeight: 600, color: isAv ? "var(--red)" : undefined }}>
@@ -820,7 +890,7 @@ function Stats({ groupe }: { groupe: GroupeDevise }) {
     <div className="page">
       <div className="kpi-grid" style={{ gridTemplateColumns: "repeat(3,1fr)" }}>
         <div className="kpi-card">
-          <div className="kpi-label">Production interne {ENTREPRISE.nomCourt}</div>
+          <div className="kpi-label">Production interne Lassanis Tunisie</div>
           <div className="kpi-value" style={{ color: "var(--navy)" }}>
             {fm(agg.interne.ca)}
           </div>
@@ -849,7 +919,7 @@ function Stats({ groupe }: { groupe: GroupeDevise }) {
           <div className="chart-title">CA par lieu de production (articles renseignés)</div>
           {(
             [
-              [`Interne ${ENTREPRISE.nomCourt}`, agg.interne.ca, "var(--navy)"],
+              ["Interne Lassanis Tunisie", agg.interne.ca, "var(--navy)"],
               ["Façonniers", agg.faconnier.ca, "var(--gold)"],
               ["Non renseigné", agg.nd.ca, "#C5C0B6"],
             ] as [string, number, string][]
@@ -944,7 +1014,7 @@ function Stats({ groupe }: { groupe: GroupeDevise }) {
             ) : (
               <tr>
                 <td colSpan={7} style={{ textAlign: "center", color: "var(--slate)", padding: 20 }}>
-                  Affectez vos articles à un façonnier (SAJ, KMZ, ANIRATEX, IDEAL, TWINTEX…) dans «Marges par facture»
+                  Affectez vos articles à un façonnier dans «Marges par facture»
                 </td>
               </tr>
             )}
@@ -1003,18 +1073,14 @@ function Stats({ groupe }: { groupe: GroupeDevise }) {
 }
 
 /* ═══════════════════ RAPPORTS ═══════════════════ */
-function Rapports({ groupe }: { groupe: GroupeDevise }) {
+function Rapports({ groupe, periode }: { groupe: GroupeDevise; periode: Periode }) {
   const all = groupe.factures;
   const clients = [...new Set(all.map((f) => f.client))];
   const [type, setType] = useState("synthese");
   const [client, setClient] = useState(clients[0] || "");
-  const [mois, setMois] = useState("");
   const [html, setHtml] = useState("");
 
-  const generate = () => setHtml(buildReportHTML(type, mois, all, groupe.couts, client, groupe.devise));
-
-  const moisOpts = ["01", "02", "03", "04", "05", "06", "07", "08", "09", "10", "11", "12"];
-  const moisNames = ["Janvier", "Février", "Mars", "Avril", "Mai", "Juin", "Juillet", "Août", "Septembre", "Octobre", "Novembre", "Décembre"];
+  const generate = () => setHtml(buildReportHTML(type, periode, all, groupe.couts, client, groupe.devise));
 
   return (
     <div className="page">
@@ -1044,14 +1110,7 @@ function Rapports({ groupe }: { groupe: GroupeDevise }) {
           )}
           <div className="form-group" style={{ minWidth: 160 }}>
             <label>Période</label>
-            <select value={mois} onChange={(e) => setMois(e.target.value)}>
-              <option value="">Année 2026 complète</option>
-              {moisOpts.map((m, i) => (
-                <option key={m} value={m}>
-                  {moisNames[i]}
-                </option>
-              ))}
-            </select>
+            <div style={{ fontWeight: 700, padding: "8px 0" }}>{periode.label}</div>
           </div>
           <button className="btn btn-primary" onClick={generate}>
             Générer le rapport
@@ -1059,7 +1118,7 @@ function Rapports({ groupe }: { groupe: GroupeDevise }) {
           <button
             className="btn btn-gold"
             disabled={!html}
-            onClick={() => printDocument(html, "report", `Rapport ${ENTREPRISE.nom}`)}
+            onClick={() => printDocument(html, "report", "Rapport Lassanis Tunisie")}
           >
             🖨 Imprimer / PDF
           </button>
@@ -1068,8 +1127,18 @@ function Rapports({ groupe }: { groupe: GroupeDevise }) {
       {html ? (
         <div className="report-doc" dangerouslySetInnerHTML={{ __html: html }} />
       ) : (
-        <div className="info-box">Choisissez un type de rapport et une période, puis cliquez sur « Générer le rapport ».</div>
+        <div className="info-box">Choisissez la période en haut de l&apos;écran et un type de rapport, puis cliquez sur « Générer le rapport ».</div>
       )}
+    </div>
+  );
+}
+
+/** « +12,5 % vs Exercice 2026 (380 000 €) » sous un indicateur. */
+function ComparaisonAnPasse({ v, base, libelle }: { v: number | null; base: string; libelle: string }) {
+  const couleur = v == null ? "var(--slate)" : v >= 0 ? "var(--green)" : "var(--red)";
+  return (
+    <div className="kpi-sub" style={{ color: couleur, fontWeight: 600 }} title={`Même période un an plus tôt : ${libelle}`}>
+      {v == null ? "—" : `${v >= 0 ? "▲ +" : "▼ "}${v.toLocaleString("fr-FR")} %`} vs {libelle} ({base})
     </div>
   );
 }

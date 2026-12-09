@@ -5,8 +5,14 @@ import { NAV_STRUCTURE } from "@/lib/nav";
 /** Every navigable module id (cockpit, factures, gpao_prod, parametres, …). */
 export const MODULE_IDS = NAV_STRUCTURE.flatMap((g) => g.items.map((i) => i.id));
 
+/** Modules RÉSERVÉS : fermés par défaut à tout rôle qui ne les a pas reçus
+ * explicitement dans la matrice. Les données RH (salaires, pointage,
+ * discipline) ne doivent pas apparaître chez un rôle créé demain sans que
+ * l'administrateur l'ait voulu. */
+export const MODULES_RESERVES: Record<string, string[]> = { rh: ["admin", "rh"] };
+
 /** Modules a non-admin role may access by default (everything but settings). */
-const DEFAULT_MODULES = MODULE_IDS.filter((id) => id !== "parametres");
+const DEFAULT_MODULES = MODULE_IDS.filter((id) => id !== "parametres" && !(id in MODULES_RESERVES));
 
 /**
  * Access-control statements: the admin plugin's user/session management
@@ -59,6 +65,9 @@ export const CLE_ROLE = /^[a-z][a-z0-9_]{1,23}$/;
 /** Default module → allowed map for a role (used to seed the DB matrix). */
 export function defaultModuleAccess(role: string): Record<string, boolean> {
   const out: Record<string, boolean> = {};
-  for (const id of MODULE_IDS) out[id] = role === "admin" ? true : id !== "parametres";
+  for (const id of MODULE_IDS) {
+    const reserve = MODULES_RESERVES[id];
+    out[id] = role === "admin" ? true : reserve ? reserve.includes(role) : id !== "parametres";
+  }
   return out;
 }

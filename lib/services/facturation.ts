@@ -3,7 +3,8 @@ import { and, eq, isNotNull, isNull } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { client, commande, facture, factureCostLine, factureExtra, factureLigne, faconnier } from "@/lib/db/schema";
 import * as biz from "@/lib/domain/commande";
-import { type Devise, calculerTotaux, deviseOu, tauxTvaValide } from "@/lib/domain/montants";
+import { type Devise, type Totaux, arrondir, calculerTotaux, deviseOu, tauxTvaValide } from "@/lib/domain/montants";
+import type { Taxes } from "@/lib/facturation/taxes";
 
 /* ─────────── Domain shapes (match the existing client store) ─────────── */
 export type Ligne = { modele: string; desig: string; ref: string; couleur: string; qte: number; pu: number; mt: number };
@@ -31,6 +32,11 @@ export type FactureDomain = {
   incoterm: string;
   paiement: string;
   matieres: string[];
+  taxes?: Taxes | null;
+  colis?: string;
+  clientAdresse?: string;
+  clientMf?: string;
+  livraison?: string;
 };
 
 /* ─────────── Reference data ─────────── */
@@ -71,6 +77,11 @@ function mapFacture(row: {
   incoterm: string;
   paiement: string;
   matieres: string[];
+  taxes: Taxes | null;
+  colis: string;
+  clientAdresse: string;
+  clientMf: string;
+  livraison: string;
   lignes: { idx: number; modele: string; desig: string; ref: string; couleur: string; qte: number; pu: number; mt: number }[];
   extras: { label: string; mt: number }[];
 }): FactureDomain {
@@ -97,6 +108,11 @@ function mapFacture(row: {
     incoterm: row.incoterm,
     paiement: row.paiement,
     matieres: row.matieres,
+    taxes: row.taxes ?? null,
+    colis: row.colis,
+    clientAdresse: row.clientAdresse,
+    clientMf: row.clientMf,
+    livraison: row.livraison,
   };
 }
 
@@ -150,21 +166,33 @@ export async function getCostLines(): Promise<Record<string, { lines: Record<num
   return out;
 }
 
-/** HT, TVA et TTC d'une facture à partir de ce qu'elle contient : lignes,
+/** HT, taxes et TTC d'une facture à partir de ce qu'elle contient : lignes,
  * fournitures et frais annexes (shipping). Recalculé côté serveur à chaque
- * écriture — les totaux envoyés par le navigateur ne font jamais foi. */
+ * écriture — les totaux envoyés par le navigateur ne font jamais foi.
+ *
+ * Facture au modèle Lassanis (`taxes` renseigné) : FODEC, TVA (avec ou sans
+ * le FODEC dans la base) et droit de timbre, comme à l'impression ;
+ * `montantTva` porte alors TOUTES les taxes (FODEC + TVA + timbre) pour que
+ * TTC = HT + montantTva reste vrai partout (encaissements, relances).
+ * Sans `taxes` : un seul taux de TVA sur le HT. */
 export function totauxFacture(f: {
   lignes: { mt: number }[];
   extras: { mt: number }[];
   fournitures: number;
   tauxTva: number;
   devise: Devise;
-}) {
-  return calculerTotaux({
-    montantsHt: [...f.lignes.map((l) => l.mt), ...f.extras.map((e) => e.mt), f.fournitures || 0],
-    tauxTva: f.tauxTva,
-    devise: f.devise,
-  });
+  taxes?: Taxes | null;
+}): Totaux & { tauxTva: number } {
+  const montantsHt = [...f.lignes.map((l) => l.mt), ...f.extras.map((e) => e.mt), f.fournitures || 0];
+  const t = f.taxes;
+  if (!t) return { ...calculerTotaux({ montantsHt, tauxTva: f.tauxTva, devise: f.devise }), tauxTva: tauxTvaValide(f.tauxTva) };
+  const { totalHt } = calculerTotaux({ montantsHt, tauxTva: 0, devise: f.devise });
+  const fodec = t.fodecOn ? arrondir((totalHt * (Number(t.fodecTaux) || 0)) / 100, f.devise) : 0;
+  const tauxTva = tauxTvaValide(t.tva);
+  const tva = arrondir(((totalHt + (t.tvaSurFodec ? fodec : 0)) * tauxTva) / 100, f.devise);
+  const timbre = t.timbreOn ? arrondir(Number(t.timbre) || 0, f.devise) : 0;
+  const montantTva = arrondir(fodec + tva + timbre, f.devise);
+  return { totalHt, montantTva, totalTtc: arrondir(totalHt + montantTva, f.devise), tauxTva };
 }
 
 type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
@@ -173,7 +201,7 @@ type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
  * À appeler après tout ajout ou retrait de ligne. */
 export async function recalculerTotauxFacture(tx: Tx, factureId: number) {
   const [f] = await tx
-    .select({ fournitures: facture.fournitures, tauxTva: facture.tauxTva, devise: facture.devise })
+    .select({ fournitures: facture.fournitures, tauxTva: facture.tauxTva, devise: facture.devise, taxes: facture.taxes })
     .from(facture)
     .where(eq(facture.id, factureId));
   if (!f) return;
@@ -181,12 +209,13 @@ export async function recalculerTotauxFacture(tx: Tx, factureId: number) {
     tx.select({ mt: factureLigne.mt, qte: factureLigne.qte }).from(factureLigne).where(eq(factureLigne.factureId, factureId)),
     tx.select({ mt: factureExtra.mt }).from(factureExtra).where(eq(factureExtra.factureId, factureId)),
   ]);
-  const t = totauxFacture({ lignes, extras, fournitures: f.fournitures, tauxTva: f.tauxTva, devise: deviseOu(f.devise) });
+  const t = totauxFacture({ lignes, extras, fournitures: f.fournitures, tauxTva: f.tauxTva, devise: deviseOu(f.devise), taxes: f.taxes });
   await tx
     .update(facture)
     .set({
       pieces: lignes.reduce((s, l) => s + l.qte, 0),
       total: t.totalHt,
+      tauxTva: t.tauxTva,
       montantTva: t.montantTva,
       totalTtc: t.totalTtc,
     })
@@ -196,8 +225,8 @@ export async function recalculerTotauxFacture(tx: Tx, factureId: number) {
 /** Insert/replace a full invoice (header + lignes + extras). Returns its db id. */
 export async function saveFacture(f: FactureDomain): Promise<number> {
   const devise = deviseOu(f.devise);
-  const tauxTva = tauxTvaValide(f.tauxTva);
-  const t = totauxFacture({ ...f, devise, tauxTva });
+  const t = totauxFacture({ ...f, devise, tauxTva: f.tauxTva ?? 0 });
+  const tauxTva = t.tauxTva;
   return db.transaction(async (tx) => {
     const header = {
       num: f.id,
@@ -218,6 +247,11 @@ export async function saveFacture(f: FactureDomain): Promise<number> {
       incoterm: f.incoterm,
       paiement: f.paiement,
       matieres: f.matieres,
+      taxes: f.taxes ?? null,
+      colis: f.colis ?? "",
+      clientAdresse: f.clientAdresse ?? "",
+      clientMf: f.clientMf ?? "",
+      livraison: f.livraison ?? "",
       // Re-saving an invoice un-deletes it.
       deletedAt: null,
     };
@@ -348,4 +382,34 @@ export async function reattribuerClientFacture(num: string, type: string, client
     .update(facture)
     .set(key ? { clientKey: key, marque } : { clientKey: null })
     .where(and(eq(facture.num, num), eq(facture.type, type)));
+}
+
+/* ─────────── clients vus depuis la facture (modèle Lassanis) ─────────── */
+export type ClientFacture = { id: number; key: string; nom: string; adresse: string; mf: string; livraison: string; devise: string };
+
+export async function clientsFacture(): Promise<ClientFacture[]> {
+  const rows = await db.select().from(client).orderBy(client.nom);
+  return rows.map((c) => ({ id: c.id, key: c.key, nom: c.nom, adresse: c.adresse, mf: c.mf, livraison: c.livraison, devise: c.devise }));
+}
+
+export async function enregistrerClientFacture(c: Omit<ClientFacture, "id" | "key"> & { id?: number }): Promise<ClientFacture> {
+  const { resolveClientId } = await import("@/lib/services/commandes");
+  const nom = c.nom.trim();
+  if (!nom) throw new Error("La raison sociale est obligatoire");
+  const id = c.id ?? (await resolveClientId(nom));
+  if (!id) throw new Error("Client introuvable");
+  const val = { nom, adresse: c.adresse.trim(), mf: c.mf.trim().toUpperCase(), livraison: c.livraison.trim(), devise: c.devise };
+  await db.update(client).set(val).where(eq(client.id, id));
+  const [r] = await db.select().from(client).where(eq(client.id, id));
+  return { id: r.id, key: r.key, nom: r.nom, adresse: r.adresse, mf: r.mf, livraison: r.livraison, devise: r.devise };
+}
+
+/** Suppression refusée si le client porte déjà des commandes ou des factures. */
+export async function supprimerClientFacture(id: number) {
+  const [c] = await db.select().from(client).where(eq(client.id, id));
+  if (!c) return;
+  const [cmd] = await db.select({ id: commande.id }).from(commande).where(eq(commande.clientId, id)).limit(1);
+  const [fac] = await db.select({ id: facture.id }).from(facture).where(eq(facture.clientKey, c.key)).limit(1);
+  if (cmd || fac) throw new Error(`« ${c.nom} » a déjà des ${cmd ? "commandes" : "factures"} : il ne peut pas être supprimé (fusion possible dans Clients).`);
+  await db.delete(client).where(eq(client.id, id));
 }

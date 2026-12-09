@@ -9,6 +9,7 @@ import {
   pgTable,
   serial,
   text,
+  timestamp,
 } from "drizzle-orm/pg-core";
 
 /** Registre du personnel de l'atelier.
@@ -31,9 +32,30 @@ export const personnel = pgTable(
     /** Clé opaque du QR personnel. Le matricule n'est pas utilisé comme
      * adresse : il est devinable, et le portail est accessible sans compte. */
     portailCle: text().notNull().unique(),
+    /** Identifiant RH (« E001 ») : la clé du pointage. Nul tant que la
+     * personne n'a jamais été vue par le module RH ; attribué à la première
+     * ouverture du module (voir lib/rh/employes.ts). */
+    rhId: text().unique(),
+    /** Fiche RH complète (prénom, nom, poste, service, contrat, salaire,
+     * accès de l'espace salarié…), au format de PilotRH. Les champs communs
+     * — matricule, nom, statut, date d'entrée — restent dans leurs colonnes. */
+    rh: jsonb().$type<Record<string, unknown>>().notNull().default({}),
   },
   (t) => [index("personnel_statut_idx").on(t.statut)],
 );
+
+/** Mémoire des FUSIONS de fiches : la fiche absorbée (supprimée) → la fiche
+ * gardée. Les journées anciennes peuvent porter l'ancien identifiant ;
+ * l'historique s'en sert pour les rattacher à la fiche actuelle, quel que
+ * soit le nom tapé ce jour-là. Pas de clé étrangère : l'ancienne fiche
+ * n'existe plus, et la fiche gardée peut être fusionnée à son tour (on suit). */
+export const personnelFusion = pgTable("personnel_fusion", {
+  ancienId: integer().primaryKey(),
+  gardeId: integer().notNull(),
+  ancienNom: text().notNull().default(""),
+  ancienMatricule: text().notNull().default(""),
+  createdAt: timestamp().notNull().defaultNow(),
+});
 
 /** Catalogue des opérations de confection avec leur temps standard.
  *
@@ -79,6 +101,11 @@ export const modele = pgTable("modele", {
   /** Effectif servant à estimer les pièces/heure dans la fiche modèle.
    * 0 = reprendre l'effectif de la première chaîne. */
   estimEff: integer().notNull().default(0),
+  /** Pièces par paquet à la coupe pour ce modèle (suivi par paquets).
+   * 0 = reprendre le réglage de l'usine (« gpao.taillePaquet », 25 par
+   * défaut). Le cahier des charges interdit d'imposer 25 : certains modèles
+   * se lient par 17 ou par 20. */
+  taillePaquet: integer().notNull().default(0),
 });
 
 export const chaine = pgTable("chaine", {
@@ -160,6 +187,12 @@ export const journee = pgTable("journee", {
   opsPoste: jsonb().$type<Record<number, Record<string, string>>>().notNull().default({}),
   opsDetail: jsonb().$type<Record<number, Record<string, OpDetail[]>>>().notNull().default({}),
   arrets: jsonb().$type<Record<number, Arret[]>>().notNull().default({}),
+  /** Numéros de PAQUETS travaillés, par ouvrière puis par heure.
+   *
+   * Facultatif : une journée sans rien ici se comporte exactement comme
+   * avant. C'est un relevé de RECOUPEMENT — il ne compte jamais la
+   * production, qui reste celle de `sortie` (voir lib/domain/paquets.ts). */
+  paquets: jsonb().$type<Record<number, Record<string, number[]>>>().notNull().default({}),
 });
 
 /* ─────────── Relations ─────────── */

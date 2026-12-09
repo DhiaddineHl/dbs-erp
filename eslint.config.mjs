@@ -14,6 +14,11 @@ const eslintConfig = defineConfig([
     "next-env.d.ts",
     // The client's current PilotPro app, kept for reference during the port.
     "draft/**",
+    // Écrans RH (ex-PilotRH) : JavaScript navigateur repris tel quel, servi
+    // statiquement — il garde ses propres conventions.
+    "public/rh-app/**",
+    "public/rh-pub/**",
+    "outils/**",
   ]),
 ]);
 

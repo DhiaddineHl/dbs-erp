@@ -6,7 +6,6 @@ import { usePathname } from "next/navigation";
 import { NAV_STRUCTURE, entreeAutorisee } from "@/lib/nav";
 import { cn } from "@/lib/utils";
 import { useNonLus } from "@/components/messagerie/etat";
-import { ENTREPRISE } from "@/lib/entreprise";
 
 const STAGE_COLOR: Record<number, string> = {
   1: "var(--s1)",
@@ -19,10 +18,13 @@ const STAGE_COLOR: Record<number, string> = {
 export function Sidebar({
   modules,
   badges = {},
+  onNaviguer,
 }: {
   modules: Record<string, boolean>;
   /** Pastilles calculées sur les données (lib/services/compteurs-menu.ts). */
   badges?: Record<string, number>;
+  /** Sur téléphone, le menu est un panneau : choisir une page le referme. */
+  onNaviguer?: () => void;
 }) {
   const pathname = usePathname();
   // Messagerie : pastille en direct (relevée par la veille), pas au chargement de page.
@@ -40,13 +42,12 @@ export function Sidebar({
   return (
     <aside className="flex h-full w-[248px] flex-col overflow-y-auto border-r border-sidebar-border bg-sidebar text-sidebar-foreground">
       <div className="sticky top-0 z-10 flex items-center gap-3 border-b border-sidebar-border bg-sidebar px-5 py-4">
-        <span className="flex size-9 items-center justify-center overflow-hidden rounded-lg bg-gradient-to-br from-brand to-purple text-white">
+        <span className="flex size-9 items-center justify-center rounded-lg bg-gradient-to-br from-brand to-purple text-white">
           <Image
-            src={ENTREPRISE.logo}
+            src="/icon-192.png"
             alt="Logo"
-            width={36}
-            height={36}
-            className="size-full object-cover"
+            width={50}
+            height={60}
           />
         </span>
         <span className="text-base font-extrabold tracking-tight text-white">
@@ -75,8 +76,9 @@ export function Sidebar({
                 <Link
                   key={item.id}
                   href={item.href}
+                  onClick={onNaviguer}
                   className={cn(
-                    "flex items-center gap-3 border-l-[2.5px] border-transparent px-5 py-2 text-[12.5px] text-slate-400 transition-colors hover:bg-sidebar-accent hover:text-slate-200",
+                    "flex items-center gap-3 border-l-[2.5px] border-transparent px-5 py-3 text-[13.5px] text-slate-400 transition-colors hover:bg-sidebar-accent hover:text-slate-200 lg:py-2 lg:text-[12.5px]",
                     active &&
                       "border-l-brand bg-gradient-to-r from-brand/20 to-transparent font-semibold text-white",
                   )}

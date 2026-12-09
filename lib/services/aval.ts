@@ -1,5 +1,5 @@
 import "server-only";
-import { and, asc, desc, eq, inArray, isNull, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNull, or, sql } from "drizzle-orm";
 import { db } from "@/lib/db";
 import {
   bl,
@@ -9,6 +9,7 @@ import {
   client,
   commande,
   coupe,
+  coupeFiche,
   faconnier,
   facture,
   factureLigne,
@@ -19,6 +20,8 @@ import * as av from "@/lib/domain/aval";
 import * as biz from "@/lib/domain/commande";
 import { type Devise, arrondir, calculerTotaux, deviseOu, tauxTvaValide } from "@/lib/domain/montants";
 import { conditionEntreeStock, productionGpaoParCommande, recalculerProduit } from "@/lib/services/avancement";
+import * as sk from "@/lib/domain/stock-taille";
+import { stocksParTaille, taillesDeLaCommande } from "@/lib/services/stock-taille";
 
 /* ─────────── recalcul des compteurs ───────────
  * Les compteurs de la commande sont la somme de ses mouvements. Toute écriture
@@ -27,14 +30,17 @@ import { conditionEntreeStock, productionGpaoParCommande, recalculerProduit } fr
 
 type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
 
-async function recalculerCommande(tx: Tx, commandeId: number) {
+export async function recalculerCommande(tx: Tx, commandeId: number) {
   const [c] = await tx.select().from(commande).where(eq(commande.id, commandeId));
   if (!c) return;
 
   const [{ coupeQte }] = await tx
     .select({ coupeQte: sql<number>`coalesce(sum(${coupe.qte}), 0)::int` })
     .from(coupe)
-    .where(eq(coupe.commandeId, commandeId));
+    // Les lignes d'une fiche de coupe ANNULÉE restent en base (historique)
+    // mais ne comptent plus dans le coupé.
+    .leftJoin(coupeFiche, eq(coupe.ficheId, coupeFiche.id))
+    .where(and(eq(coupe.commandeId, commandeId), or(isNull(coupe.ficheId), eq(coupeFiche.statut, "validee"))));
   // Le rebut n'entre pas au stock : seules les entrées réelles comptent.
   const [{ magasinQte }] = await tx
     .select({ magasinQte: sql<number>`coalesce(sum(${magasinMouvement.qte}), 0)::int` })
@@ -118,19 +124,27 @@ export type CommandeAval = {
   expedieQte: number;
   /** Stock physique = entré − expédié. */
   stockQte: number;
-  /** Production GPAO (interne) des modèles liés. */
+  /** Production GPAO (interne) attribuée à la commande : ses modèles liés,
+   * plafonnés à sa quantité, + le surplus des OF frères (même client, même modèle). */
   produitGpao: number;
+  /** Production GPAO en trop, que ni la commande ni ses frères ne peuvent
+   * recevoir : à vérifier, jamais comptée comme « à entrer ». */
+  gpaoExcedent: number;
   /** Pièces entrées au stock depuis la production interne. */
   entreesInternes: number;
   /** Non conformes reçues des façonniers encore sans décision. */
   ncAttente: number;
   /** Dernier contrôle qualité FINAL clôturé : accepte | reserve | refuse | "" (aucun). */
   qcFinal: string;
+  /** Livrée / facturée : rangée par défaut des écrans opérationnels. */
+  cloture: biz.Cloture;
+  /** active | terminee (livrée ET facturée) | archivee. */
+  cycle: biz.EtatCycle;
 };
 
 /** Faits calculés à côté de la commande (mouvements, BL, GPAO, QC). */
-type FaitsAval = { expedie: number; gpao: number; internes: number; ncAttente: number; qc: string };
-const FAITS_VIDES: FaitsAval = { expedie: 0, gpao: 0, internes: 0, ncAttente: 0, qc: "" };
+type FaitsAval = { expedie: number; gpao: number; gpaoExcedent: number; internes: number; ncAttente: number; qc: string };
+const FAITS_VIDES: FaitsAval = { expedie: 0, gpao: 0, gpaoExcedent: 0, internes: 0, ncAttente: 0, qc: "" };
 
 const iso = (d: string | null) => d ?? "";
 /** CA d'une ligne. `biz.chiffreAffaires` réclame une commande complète ;
@@ -185,9 +199,12 @@ function versAval(
     expedieQte: faits.expedie,
     stockQte: av.stockPhysique(flux),
     produitGpao: faits.gpao,
+    gpaoExcedent: faits.gpaoExcedent,
     entreesInternes: faits.internes,
     ncAttente: faits.ncAttente,
     qcFinal: faits.qc,
+    cloture: biz.clotureCommande(c),
+    cycle: biz.etatCycle(c),
   };
 }
 
@@ -213,7 +230,11 @@ async function faitsAval(): Promise<Map<number, FaitsAval>> {
     return f;
   };
   for (const [id, q] of expedie) get(id).expedie = q;
-  for (const [id, q] of gpao) get(id).gpao = q;
+  for (const [id, p] of gpao) {
+    if (p.gpao <= 0 && p.excedent <= 0) continue;
+    get(id).gpao = p.gpao;
+    get(id).gpaoExcedent = p.excedent;
+  }
   for (const b of brs) get(b.commandeId).ncAttente += b.nc;
   for (const m of mouvements) {
     const f = get(m.commandeId);
@@ -357,6 +378,8 @@ export type BlLigneRow = {
   qteLivree: number;
   prixUnitaire: number;
   montant: number;
+  /** Pièces livrées par taille (vide = non ventilé). */
+  tailles: Record<string, number>;
 };
 
 export type BlRow = {
@@ -365,6 +388,8 @@ export type BlRow = {
   date: string;
   clientNom: string;
   transporteur: string;
+  /** N° de suivi du transporteur : le client le voit sur son portail. */
+  suivi: string;
   adresseLivraison: string;
   statut: string;
   note: string;
@@ -395,12 +420,12 @@ export async function listBl(): Promise<BlRow[]> {
     const ls = (parBl.get(b.id) ?? []).map((l) => ({
       id: l.id, commandeId: l.commandeId, of: l.of, modele: l.modele, refArticle: l.refArticle,
       couleur: l.couleur, qteLivree: l.qteLivree, prixUnitaire: l.prixUnitaire,
-      montant: arrondir(l.qteLivree * l.prixUnitaire, devise),
+      montant: arrondir(l.qteLivree * l.prixUnitaire, devise), tailles: l.tailles ?? {},
     }));
     const t = calculerTotaux({ montantsHt: ls.map((l) => l.montant), tauxTva: b.tauxTva, devise });
     return {
       id: b.id, numero: b.numero, date: b.date, clientNom: b.clientNom,
-      transporteur: b.transporteur, adresseLivraison: b.adresseLivraison,
+      transporteur: b.transporteur, suivi: b.suivi, adresseLivraison: b.adresseLivraison,
       statut: b.statut, note: b.note, lignes: ls,
       totalQte: ls.reduce((s, l) => s + l.qteLivree, 0),
       devise, tauxTva: b.tauxTva, ...t,
@@ -421,14 +446,23 @@ export type CoupeRow = {
   taille: string;
   type: string;
   note: string;
+  /** Fiche de coupe d'origine ("" = lâcher saisi à la main). */
+  fiche: string;
+  ficheAnnulee: boolean;
+  qtePrevue: number | null;
 };
 
 /** Tous les lâchers de coupe, regroupés côté écran par commande. */
 export async function listToutesCoupes(): Promise<CoupeRow[]> {
-  const rows = await db.select().from(coupe).orderBy(asc(coupe.date), asc(coupe.id));
-  return rows.map((c) => ({
+  const rows = await db
+    .select({ c: coupe, numero: coupeFiche.numero, statut: coupeFiche.statut })
+    .from(coupe)
+    .leftJoin(coupeFiche, eq(coupe.ficheId, coupeFiche.id))
+    .orderBy(asc(coupe.date), asc(coupe.id));
+  return rows.map(({ c, numero, statut }) => ({
     id: c.id, commandeId: c.commandeId, date: c.date, qte: c.qte,
     taille: c.taille, type: c.type, note: c.note,
+    fiche: numero ?? "", ficheAnnulee: statut === "annulee", qtePrevue: c.qtePrevue,
   }));
 }
 
@@ -468,7 +502,14 @@ export async function creerBr(v: {
   qteNc: number;
   controle: string;
   note: string;
+  /** Conformes rangés par taille (vide = non ventilé). */
+  tailles?: sk.Ventilation;
 }) {
+  const { tailles, ...valeurs } = v;
+  const ventil = tailles && sk.estVentilee(tailles) ? tailles : {};
+  if (sk.estVentilee(ventil) && sk.totalVentilation(ventil) !== v.qteOk) {
+    throw new Error(`Les tailles font ${sk.totalVentilation(ventil)} pièces pour ${v.qteOk} conformes.`);
+  }
   const numero = await prochainNumero("BR");
   return db.transaction(async (tx) => {
     const [c] = await tx.select().from(commande).where(eq(commande.id, v.commandeId));
@@ -479,14 +520,14 @@ export async function creerBr(v: {
 
     const [row] = await tx
       .insert(br)
-      .values({ ...v, numero, faconnier: f?.nom ?? "" })
+      .values({ ...valeurs, numero, faconnier: f?.nom ?? "" })
       .returning({ id: br.id });
 
     // Les pièces conformes entrent au stock produits finis dans la foulée.
     if (v.qteOk > 0) {
       await tx.insert(magasinMouvement).values({
         commandeId: v.commandeId, date: v.date, qte: v.qteOk, origine: "br", brId: row.id,
-        note: `Réception ${numero}`,
+        note: `Réception ${numero}`, tailles: ventil,
       });
     }
     await recalculerCommande(tx, v.commandeId);
@@ -530,6 +571,8 @@ export async function supprimerCoupe(id: number) {
   return db.transaction(async (tx) => {
     const [c] = await tx.select().from(coupe).where(eq(coupe.id, id));
     if (!c) return;
+    // Une ligne de fiche de coupe ne s'efface pas : c'est la fiche qui s'annule.
+    if (c.ficheId != null) throw new Error("Cette ligne appartient à une fiche de coupe : annulez la fiche (avec un motif) au lieu de supprimer.");
     await tx.delete(coupe).where(eq(coupe.id, id));
     await recalculerCommande(tx, c.commandeId);
   });
@@ -537,9 +580,10 @@ export async function supprimerCoupe(id: number) {
 
 /* ─────────── magasin ─────────── */
 
-export async function receptionMagasin(v: { commandeId: number; date: string; qte: number; note: string }) {
+export async function receptionMagasin(v: { commandeId: number; date: string; qte: number; note: string; tailles?: sk.Ventilation }) {
   return db.transaction(async (tx) => {
-    await tx.insert(magasinMouvement).values({ ...v, origine: "interne" });
+    // Rangée par taille à l'entrée (après contrôle et finition) ; vide = non ventilé.
+    await tx.insert(magasinMouvement).values({ ...v, tailles: v.tailles ?? {}, origine: "interne" });
     await recalculerCommande(tx, v.commandeId);
   });
 }
@@ -604,11 +648,12 @@ export async function creerBl(v: {
   clientId: number | null;
   clientNom: string;
   transporteur: string;
+  suivi?: string;
   adresseLivraison: string;
   note: string;
   /** Taux de TVA (%) du bon, 0 par défaut. Les prix des lignes restent HT. */
   tauxTva?: number;
-  lignes: { commandeId: number; qteLivree: number }[];
+  lignes: { commandeId: number; qteLivree: number; tailles?: Record<string, unknown> }[];
 }) {
   const numero = await prochainNumero("BL");
   return db.transaction(async (tx) => {
@@ -629,7 +674,7 @@ export async function creerBl(v: {
       .insert(bl)
       .values({
         numero, date: v.date, clientId: v.clientId, clientNom: v.clientNom,
-        transporteur: v.transporteur, adresseLivraison: v.adresseLivraison, note: v.note, statut: "draft",
+        transporteur: v.transporteur, suivi: (v.suivi ?? "").trim(), adresseLivraison: v.adresseLivraison, note: v.note, statut: "draft",
         devise, tauxTva: tauxTvaValide(v.tauxTva),
       })
       .returning({ id: bl.id });
@@ -642,6 +687,7 @@ export async function creerBl(v: {
           blId: entete.id, commandeId: c.id, of: c.ofNumber, modele: c.modele,
           refArticle: c.refArticle, couleur: c.couleur,
           qteLivree: l.qteLivree, prixUnitaire: c.prixVente ?? 0,
+          tailles: {} as sk.Ventilation,
         };
       });
     if (!lignes.length) throw new Error("Sélectionnez au moins une commande");
@@ -655,6 +701,20 @@ export async function creerBl(v: {
       if (l.qteLivree > stock) {
         throw new Error(`${c.ofNumber} : ${l.qteLivree} pcs demandées mais seulement ${stock} en stock au magasin.`);
       }
+    }
+    /* Tailles livrées : saisies (contrôlées face au stock de chaque taille),
+     * sinon reprises toutes seules quand on expédie TOUT le stock ventilé.
+     * Sinon la ligne reste non ventilée — rien n'est deviné. */
+    const stocks = await stocksParTaille(lignes.map((l) => l.commandeId!), tx);
+    for (const l of lignes) {
+      const saisie = v.lignes.find((x) => x.commandeId === l.commandeId)?.tailles;
+      const stock = stocks.get(l.commandeId!) ?? { parTaille: {}, nonVentile: 0, total: 0 };
+      const ventil = saisie ? sk.lireVentilation(saisie, await taillesDeLaCommande(l.commandeId!), l.qteLivree) : {};
+      if (sk.estVentilee(ventil)) {
+        const refus = sk.refusSortie(stock, ventil);
+        if (refus) throw new Error(`${l.of} : ${refus}`);
+        l.tailles = ventil;
+      } else l.tailles = sk.ventilationAuto(stock, l.qteLivree) ?? {};
     }
     await tx.insert(blLigne).values(lignes);
 
@@ -938,4 +998,10 @@ export async function getBrImpression(id: number) {
     rang: jusque.length,
     total: tous.length,
   };
+}
+
+/** Transporteur et n° de suivi d'un BL, saisis souvent APRÈS l'émission (le
+ * numéro arrive quand le colis part). */
+export async function majSuiviBl(id: number, transporteur: string, suivi: string) {
+  await db.update(bl).set({ transporteur: transporteur.trim().slice(0, 120), suivi: suivi.trim().slice(0, 80) }).where(eq(bl.id, id));
 }

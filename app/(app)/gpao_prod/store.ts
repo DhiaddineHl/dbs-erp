@@ -2,6 +2,7 @@
 
 import { useCallback, useState } from "react";
 import { cleNom } from "@/lib/domain/atelier";
+import * as pq from "@/lib/domain/paquets-heure";
 import * as rd from "@/lib/domain/rendement";
 import * as rp from "@/lib/domain/rendement-personne";
 
@@ -25,6 +26,8 @@ export type Modele = {
   archive: boolean;
   estimEff: number;
   commandeId?: number | null;
+  /** Pièces par paquet à la coupe (0 = réglage de l'usine). */
+  taillePaquet?: number;
 };
 /** cell value: number, or marker strings RI / ABS */
 export type Cell = number | "RI" | "ABS";
@@ -57,12 +60,19 @@ export type Journee = {
   opsDetail?: Record<number, Record<string, OpDetail[]>>;
   /** Arrêts / temps non productifs par ouvrière (motif + durée en secondes). */
   arrets?: Record<number, Arret[]>;
+  /** Numéros de paquets travaillés, par ouvrière puis par heure. Relevé de
+   * recoupement : il ne compte jamais la production (voir domain/paquets). */
+  paquets?: Record<number, Record<string, number[]>>;
   /** manual chain hourly objective override (0/undefined = automatic) */
   objManuel?: number;
 };
 /** Registre du personnel, tel que l'écran GPAO en a besoin : de quoi proposer
  * un nom et le relier à sa fiche. Le reste de la fiche vit dans /personnel. */
-export type Personne = { id: number; matricule: string; nom: string; fonction: string };
+/** Paquets réels d'un modèle, pour la saisie horaire : scanner une étiquette
+ * donne le numéro, et le recoupement porte sur la vraie quantité. */
+export type PaquetCarnet = pq.PaquetConnu;
+
+export type Personne = { id: number; matricule: string; nom: string; fonction: string; /** Sortie de l'entreprise : plus proposée à la saisie, son passé reste lisible. */ sortie?: boolean };
 /** Opération du catalogue : sert à proposer un libellé et son temps standard. */
 export type OperationRef = { id: number; nom: string; sam: number };
 /** Commande attribuée à DBS (interne), pour pré-remplir un modèle GPAO. */
@@ -73,8 +83,12 @@ export type GpaoState = {
   chaines: Chaine[];
   journees: Journee[];
   personnes: Personne[];
+  /** Mémoire des fusions de fiches (ancienne fiche → fiche gardée). */
+  fusions?: rp.FusionFiche[];
   operations: OperationRef[];
   reglages: Reglages;
+  /** Paquets réels par modèle GPAO (vide quand la coupe n'est pas suivie). */
+  carnets?: Record<number, PaquetCarnet[]>;
   nextOuvId: number;
   tvDayId?: number | null;
 };
@@ -91,10 +105,20 @@ export const SEUIL_ALERTE_DEFAUT = rd.SEUIL_ALERTE_DEFAUT;
 /** Secondes d'affichage par chaîne avant rotation sur l'écran d'atelier. */
 export const TV_ROTATION_DEFAUT = 12;
 
-export type Reglages = { seuilAlerte: number; tvRotSec: number };
+export type Reglages = {
+  seuilAlerte: number;
+  tvRotSec: number;
+  /** Relevé des numéros de paquets à côté de la saisie horaire. Éteint par
+   * défaut : tant qu'il l'est, les écrans sont exactement ceux d'avant. */
+  suiviPaquets: boolean;
+  /** Pièces par paquet de l'usine, quand le modèle n'en fixe pas. */
+  taillePaquet: number;
+};
 export const REGLAGES_DEFAUT: Reglages = {
   seuilAlerte: SEUIL_ALERTE_DEFAUT,
   tvRotSec: TV_ROTATION_DEFAUT,
+  suiviPaquets: false,
+  taillePaquet: pq.TAILLE_PAQUET_DEFAUT,
 };
 
 export function uid() {
@@ -220,7 +244,7 @@ export const ouvKey = (o: { personnelId?: number | null; nom: string }) =>
 
 export function makeOuvKey(s: GpaoState) {
   const lignes = s.chaines.flatMap((c) => c.ouvrieres.map((o) => ({ id: o.id, nom: o.nom, personnelId: o.personnelId })));
-  const resoudre = rp.resolveurIdentite(s.personnes, lignes);
+  const resoudre = rp.resolveurIdentite(s.personnes, lignes, s.fusions ?? []);
   return (o: { id?: number; personnelId?: number | null; nom: string }) =>
     resoudre({ id: o.id ?? 0, nom: o.nom, personnelId: o.personnelId });
 }

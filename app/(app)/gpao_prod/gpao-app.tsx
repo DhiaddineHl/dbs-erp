@@ -6,6 +6,10 @@ import "./gpao.css";
 import * as gpao from "./actions";
 import { relireJournee, saisirProduction } from "@/lib/actions/saisie-gpao";
 import type { Saisie } from "@/lib/domain/saisie-gpao";
+import * as pq from "@/lib/domain/paquets-heure";
+import { annulerPassage, finirAuPoste, passagesJournee } from "@/lib/actions/paquets";
+import type { BesoinChoix, PassageVue } from "@/lib/services/paquets";
+import { RecapFinis } from "@/components/gpao/paquets-poste";
 import {
   type Chaine,
   type GpaoState,
@@ -69,11 +73,13 @@ import { EquilibragePanel } from "./equilibrage-panel";
 import { ArretsRetouchesView } from "./arrets-retouches";
 import { TvMode } from "./tv-mode";
 import { imprimerFicheModele, imprimerResumeProduction } from "./impressions";
-import { ENTREPRISE } from "@/lib/entreprise";
 
 type View = "jours" | "jour" | "chaines" | "modeles" | "cumul" | "histo" | "garderobe" | "simulation" | "arrets" | "rentabilite";
 
 /** Map a DB journée row (objManuel is nullable) to the client Journee shape. */
+/** Message quand l'appel au serveur n'a pas abouti du tout. */
+const ECHEC_APPEL = "⚠ Saisie NON enregistrée — vérifiez la connexion puis rechargez la page";
+
 function normJournee(row: Record<string, unknown>): Journee {
   const r = row as Journee & { objManuel: number | null };
   return { ...r, objManuel: r.objManuel ?? undefined };
@@ -152,12 +158,17 @@ export default function GpaoApp({
    * applied by the caller). Errors surface as a toast + refresh from server. */
   const persistDay = useCallback(
     (id: number, patch: Partial<Journee>) => {
-      void gpao.updateDay(id, patch as Record<string, unknown>).then((res) => {
-        if (!res.ok) {
-          toast("⚠ " + (res.error || "Échec de l'enregistrement"));
-          router.refresh();
-        }
-      });
+      gpao
+        .updateDay(id, patch as Record<string, unknown>)
+        .then((res) => {
+          if (!res.ok) {
+            toast("⚠ " + (res.error || "Échec de l'enregistrement"));
+            router.refresh();
+          }
+        })
+        // L'appel lui-même a échoué (réseau, ou page restée ouverte pendant
+        // une mise à jour) : sans ce catch, la saisie disparaissait en silence.
+        .catch(() => toast(ECHEC_APPEL));
     },
     [router, toast],
   );
@@ -183,17 +194,23 @@ export default function GpaoApp({
       if (j) Object.assign(j, optimiste);
     });
     enVol.current++;
-    void saisirProduction(id, saisies).then((res) => {
-      enVol.current--;
-      if (!res.ok) {
-        toast("⚠ " + res.error);
-        void relireJournee(id).then((r) => r.ok && remplacerJournee(r.journee));
-        return;
-      }
-      markSaved();
-      // Une réponse plus ancienne ne doit pas effacer une frappe encore en vol.
-      if (enVol.current === 0) remplacerJournee(res.journee);
-    });
+    saisirProduction(id, saisies)
+      .then((res) => {
+        enVol.current--;
+        if (!res.ok) {
+          toast("⚠ " + res.error);
+          void relireJournee(id).then((r) => r.ok && remplacerJournee(r.journee)).catch(() => {});
+          return;
+        }
+        markSaved();
+        // Une réponse plus ancienne ne doit pas effacer une frappe encore en vol.
+        if (enVol.current === 0) remplacerJournee(res.journee);
+      })
+      .catch(() => {
+        enVol.current--;
+        setSavedAt("");
+        toast(ECHEC_APPEL);
+      });
   };
   const remplacerJournee = (row: Record<string, unknown>) => {
     const nj = normJournee(row);
@@ -210,9 +227,13 @@ export default function GpaoApp({
     const id = currentDayId;
     const t = setInterval(() => {
       if (enVol.current > 0 || document.hidden) return;
-      void relireJournee(id).then((r) => {
-        if (r.ok && enVol.current === 0) remplacerJournee(r.journee);
-      });
+      relireJournee(id)
+        .then((r) => {
+          if (r.ok && enVol.current === 0) remplacerJournee(r.journee);
+        })
+        .catch(() => {
+          /* relecture manquée : la suivante rattrapera */
+        });
     }, 15000);
     return () => clearInterval(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -268,6 +289,26 @@ export default function GpaoApp({
     if ((j.ops[ouvId]?.[col] ?? null) === valeur) return;
     saisir(j.id, [{ type: "op", ouvId, col, valeur }], { ops });
   };
+  /** Pointage RH → GPAO : marque ABS, sur toutes les heures encore vides, les
+   * ouvrières que la pointeuse a vues absentes (ou en congé) ce jour-là. Les
+   * cases déjà saisies ne sont jamais touchées. */
+  const marquerAbsentsRh = (ouvIds: number[]) => {
+    const j = currentDayId != null ? findJ(state, currentDayId) : null;
+    if (!j || j.cloture || !ouvIds.length) return;
+    const ops = { ...j.ops };
+    const saisies: Saisie[] = [];
+    for (const ouvId of ouvIds) {
+      ops[ouvId] = { ...(j.ops[ouvId] || {}) };
+      for (const col of j.cols) {
+        if (ops[ouvId][col] !== undefined) continue;
+        ops[ouvId][col] = "ABS";
+        saisies.push({ type: "op", ouvId, col, valeur: "ABS" });
+      }
+    }
+    if (!saisies.length) return toast("Rien à marquer : leurs heures sont déjà saisies");
+    saisir(j.id, saisies, { ops });
+    toast(`🕒 ${ouvIds.length} ouvrière(s) marquée(s) ABS d'après le pointage`);
+  };
   const setRet = (ouvId: number, val: string) => {
     const j = currentDayId != null ? findJ(state, currentDayId) : null;
     if (!j || j.cloture) return;
@@ -310,7 +351,7 @@ export default function GpaoApp({
   const lierAuRegistre = (nom: string): number | null => {
     const c = cleNom(nom);
     if (!c) return null;
-    const trouves = state.personnes.filter((p) => cleNom(p.nom) === c);
+    const trouves = state.personnes.filter((p) => !p.sortie && cleNom(p.nom) === c);
     return trouves.length === 1 ? trouves[0].id : null;
   };
 
@@ -550,6 +591,29 @@ export default function GpaoApp({
     toast(`⚠ Alerte rendement sous ${seuilAlerte} %`);
   };
 
+  /** Relevé des paquets : allumé ou éteint pour toute l'usine. Éteint, les
+   * écrans redeviennent exactement ceux d'avant — rien n'est perdu. */
+  const majSuiviPaquets = async (v: boolean) => {
+    if (v === state.reglages.suiviPaquets) return;
+    mutate((s) => {
+      s.reglages.suiviPaquets = v;
+    });
+    const res = await gpao.enregistrerReglages({ suiviPaquets: v });
+    if (!res.ok) return toast("⚠ " + res.error);
+    toast(v ? "🏷 Relevé des paquets activé" : "Relevé des paquets masqué (rien n'est effacé)");
+  };
+  /** Pièces par paquet de l'usine, quand le modèle n'en fixe pas. */
+  const majTaillePaquet = async (v: number) => {
+    const taillePaquet = Math.max(1, Math.min(pq.PAQUET_MAX, Math.round(v) || pq.TAILLE_PAQUET_DEFAUT));
+    if (taillePaquet === state.reglages.taillePaquet) return;
+    mutate((s) => {
+      s.reglages.taillePaquet = taillePaquet;
+    });
+    const res = await gpao.enregistrerReglages({ taillePaquet });
+    if (!res.ok) return toast("⚠ " + res.error);
+    toast(`🏷 Paquets de ${taillePaquet} pièces par défaut`);
+  };
+
   const importerOuvrieres = async (chaineId: number, lignes: { nom: string; poste: string; sam: number }[]) => {
     setImportOuv(null);
     const res = await gpao.importerOuvrieres(chaineId, lignes);
@@ -667,7 +731,7 @@ export default function GpaoApp({
       <header className="hdr">
         <span style={{ fontSize: 20 }}>🏭</span>
         <h1>GPAO Production</h1>
-        <span className="tag">AGENT DE MÉTHODE — {ENTREPRISE.nomMaj}</span>
+        <span className="tag">AGENT DE MÉTHODE — LASSANIS TUNISIE</span>
         <div className="right">
           <span className="saved">{savedAt}</span>
           <a
@@ -723,6 +787,9 @@ export default function GpaoApp({
           onBack={() => setView("jours")}
           onSortie={setSortie}
           onOp={setOp}
+          onSuiviPaquets={majSuiviPaquets}
+          toast={toast}
+          onTaillePaquet={majTaillePaquet}
           onRet={setRet}
           onObjManuel={setObjManuel}
           onPostesHeure={setPosteHeureOuv}
@@ -734,6 +801,7 @@ export default function GpaoApp({
           onAddOuvJour={() => setOuvJourModal({ open: true, ouv: null })}
           onEditOuvJour={(o) => setOuvJourModal({ open: true, ouv: o })}
           onDelOuvJour={delOuvJour}
+          onAbsentsRh={marquerAbsentsRh}
           onTvRotSec={majTvRotSec}
           onSeuilAlerte={majSeuilAlerte}
         />
@@ -823,7 +891,7 @@ export default function GpaoApp({
       {ouvModal.open && (
         <OuvriereModal
           edit={ouvModal.ouv}
-          noms={state.personnes.map((p) => p.nom)}
+          noms={state.personnes.filter((p) => !p.sortie).map((p) => p.nom)}
           operations={state.operations}
           onClose={() => setOuvModal({ open: false, chaineId: 0, ouv: null })}
           onSave={saveOuv}
@@ -833,7 +901,7 @@ export default function GpaoApp({
       {ouvJourModal.open && (
         <OuvriereModal
           edit={ouvJourModal.ouv}
-          noms={state.personnes.map((p) => p.nom)}
+          noms={state.personnes.filter((p) => !p.sortie).map((p) => p.nom)}
           operations={state.operations}
           titre={ouvJourModal.ouv ? "✏ Ouvrière — cette journée" : "👤 Ajouter une ouvrière — cette journée"}
           aide="Ne modifie que cette journée : ni la chaîne, ni les autres jours."
@@ -1028,6 +1096,13 @@ function JoursView({
   );
 }
 
+/** Carnet des vrais paquets de l'OF produit par ce modèle. `null` quand la
+ * coupe de cet OF n'est pas suivie : la saisie retombe alors sur le calcul
+ * théorique, et rien ne se bloque. */
+function carnetDe(state: GpaoState, modeleId: number): pq.Carnet {
+  return pq.carnet(state.carnets?.[modeleId] ?? []);
+}
+
 /* ═══════════════════ DÉTAIL JOURNÉE (saisie) ═══════════════════ */
 function JourDetail({
   state,
@@ -1035,6 +1110,9 @@ function JourDetail({
   onBack,
   onSortie,
   onOp,
+  onSuiviPaquets,
+  toast,
+  onTaillePaquet,
   onRet,
   onObjManuel,
   onPostesHeure,
@@ -1046,6 +1124,7 @@ function JourDetail({
   onAddOuvJour,
   onEditOuvJour,
   onDelOuvJour,
+  onAbsentsRh,
   onTvRotSec,
   onSeuilAlerte,
 }: {
@@ -1054,6 +1133,9 @@ function JourDetail({
   onBack: () => void;
   onSortie: (col: string, val: string) => void;
   onOp: (ouvId: number, col: string, val: string) => void;
+  onSuiviPaquets: (v: boolean) => void;
+  toast: (m: string) => void;
+  onTaillePaquet: (v: number) => void;
   onRet: (ouvId: number, val: string) => void;
   onObjManuel: (val: string) => void;
   onPostesHeure: (ouvId: number) => void;
@@ -1065,6 +1147,7 @@ function JourDetail({
   onAddOuvJour: () => void;
   onEditOuvJour: (o: Ouvriere) => void;
   onDelOuvJour: (ouvId: number) => void;
+  onAbsentsRh: (ouvIds: number[]) => void;
   onTvRotSec: (v: number) => void;
   onSeuilAlerte: (v: number) => void;
 }) {
@@ -1082,9 +1165,158 @@ function JourDetail({
   const dis = j.cloture;
   const disStyle = dis ? { opacity: 0.55, pointerEvents: "none" as const } : undefined;
 
+  /* Paquets FINIS AU POSTE dans cette journée (scannés sur la tablette ou
+     tapés ici) : relus à l'ouverture et toutes les 20 s. */
+  const [passages, setPassages] = useState<PassageVue[]>([]);
+  const [versionPassages, setVersionPassages] = useState(0);
+  useEffect(() => {
+    if (!state.reglages.suiviPaquets) return;
+    let actif = true;
+    const lire = () =>
+      void passagesJournee(j.id)
+        .then((r) => actif && r.ok && setPassages(r.passages))
+        .catch(() => {});
+    lire();
+    const t = setInterval(lire, 20000);
+    return () => {
+      actif = false;
+      clearInterval(t);
+    };
+  }, [j.id, state.reglages.suiviPaquets, versionPassages]);
+
+  /* Pointage RH du jour (module RH) : présente / absente / congé / retard,
+     pour chaque ouvrière rattachée au registre. Relu à l'ouverture et toutes
+     les 2 minutes (l'agent d'usine remonte la pointeuse toutes les 30 min). */
+  const [pres, setPres] = useState<Record<number, PresenceRh>>({});
+  const cleRoster = roster.map((o) => o.personnelId ?? 0).join(",");
+  useEffect(() => {
+    let actif = true;
+    const ids = cleRoster.split(",").map(Number).filter((x) => x > 0);
+    const lire = () =>
+      void gpao
+        .presencesRh(j.date, ids)
+        .then((r) => actif && r.ok && setPres(r.presences as Record<number, PresenceRh>))
+        .catch(() => {});
+    lire();
+    const t = setInterval(lire, 120000);
+    return () => {
+      actif = false;
+      clearInterval(t);
+    };
+  }, [j.date, cleRoster]);
+  const presOf = (o: Ouvriere) => (o.personnelId != null ? pres[o.personnelId] : undefined);
+  const absentsRh = roster.filter((o) => presOf(o)?.absente);
+  const absentsAMarquer = absentsRh.filter((o) => j.cols.some((c) => (j.ops[o.id] || {})[c] === undefined));
+  const nbPointes = roster.filter((o) => presOf(o)).length;
+  const presentsRh = roster.filter((o) => {
+    const p = presOf(o);
+    return p && !p.absente && (p.statut === "present" || p.statut === "late" || p.statut.endsWith("Travaille"));
+  }).length;
+  const retardsRh = roster.filter((o) => (presOf(o)?.retard ?? 0) > 0).length;
+
+  /** Au bureau : on tape le n° (ou on scanne à la douchette) d'un paquet fini. */
+  const ajouterFini = async (ouvId: number, col: string, scan: string) => {
+    let demande: { scan: string; code?: string; morceau?: string; poste?: string } = { scan };
+    for (let essai = 0; essai < 3; essai++) {
+      const r = await finirAuPoste({ journeeId: j.id, ouvId, col, ...demande });
+      if (!r.ok) return void toast("⚠ " + r.error);
+      if (r.passage) {
+        toast(`🏷 Paquet ${r.passage.numero}${r.passage.morceau ? ` · ${r.passage.morceau}` : ""} fini (${r.passage.qte} pcs)`);
+        setVersionPassages((v) => v + 1);
+        return;
+      }
+      const b = r.besoin as BesoinChoix;
+      const options = b.besoin === "of" ? b.choix.map((c) => `${c.of}${c.couleur ? ` · ${c.couleur}` : ""} · T. ${c.taille}`) : b.besoin === "morceau" ? b.morceaux : b.postes;
+      const rep = prompt(
+        `${b.besoin === "of" ? `Paquet ${b.numero} : lequel ?` : b.besoin === "morceau" ? `Paquet ${b.numero} : quel morceau ?` : `Paquet ${b.numero} : quel poste ?`}\n` +
+          options.map((o, i) => `${i + 1}. ${o}`).join("\n") +
+          "\n\nTapez le numéro de la ligne :",
+      );
+      const i = Number(rep) - 1;
+      if (!rep || !Number.isInteger(i) || i < 0 || i >= options.length) return;
+      if (b.besoin === "of") demande = { ...demande, code: b.choix[i].code };
+      else if (b.besoin === "morceau") demande = { ...demande, code: b.code, morceau: b.morceaux[i] };
+      else demande = { ...demande, code: b.code, poste: b.postes[i] };
+    }
+  };
+
   const alertes = alertesRendement(state, j, state.reglages.seuilAlerte);
   const retouches = alertesRetouche(state, j);
   const sam = bilanSam(state, j);
+
+  /* ─── relevé des paquets (facultatif) ───
+     Le recoupement est une LECTURE : il compare ce qui est déjà saisi, il
+     n'ajoute aucune production. Quand le relevé est éteint, rien de tout
+     ceci n'est calculé ni affiché. */
+  const suiviPaquets = state.reglages.suiviPaquets;
+  const taillePq = pq.taillePaquet(m?.taillePaquet, state.reglages.taillePaquet);
+  /* Les paquets réellement créés à la coupe pour l'OF de ce modèle. Avec eux,
+     le scan d'une étiquette donne le numéro, le recoupement porte sur la
+     vraie quantité du paquet, et un numéro inexistant est refusé. */
+  const carnetPq = carnetDe(state, j.modeleId);
+  const ctrlPaquets = suiviPaquets
+    ? pq.controleJournee({
+        lignes: roster.flatMap((o) =>
+          j.cols.map((cn) => ({
+            ouvId: o.id,
+            nom: o.nom,
+            col: cn,
+            pieces: j.ops[o.id]?.[cn],
+            poste: j.opsPoste?.[o.id]?.[cn] || o.poste,
+            numeros: j.paquets?.[o.id]?.[cn] ?? [],
+          })),
+        ),
+        qteOf: m?.qte,
+        taille: taillePq,
+        carnet: carnetPq,
+      })
+    : null;
+  const nbPaquetsOf = carnetPq ? carnetPq.parNumero.size : pq.nbPaquetsOf(m?.qte, taillePq);
+  /** Petite case « paquets finis » sous la quantité de l'heure : les morceaux
+   * finis à ce poste dans l'heure, et une case pour en ajouter (n° tapé ou
+   * douchette). Les anciens numéros « travaillé dessus » restent au survol. */
+  const CasePaquets = ({ ouvId, col }: { ouvId: number; col: string }) => {
+    if (!suiviPaquets) return null;
+    const siens = passages.filter((p) => p.ouvId === ouvId && p.heure === col);
+    const anciens = j.paquets?.[ouvId]?.[col] ?? [];
+    const texte = siens.map((p) => `${p.numero}${p.morceau && p.morceau !== "Complet" ? `·${p.morceau.slice(0, 4)}` : ""}`).join(" ");
+    return (
+      <div style={{ margin: "2px auto 0", width: 64 }}>
+        {siens.length > 0 && (
+          <div
+            title={siens.map((p) => `Paquet ${p.numero} · ${p.morceau} · ${p.of} T. ${p.taille} · ${p.qte} pcs — ${p.poste} (clic droit : annuler)`).join("\n")}
+            style={{ fontSize: 9.5, fontWeight: 700, color: "#047857", lineHeight: 1.15, cursor: dis ? undefined : "context-menu" }}
+            onContextMenu={(e) => {
+              if (dis) return;
+              e.preventDefault();
+              const p = siens[siens.length - 1];
+              if (!confirm(`Annuler « paquet ${p.numero} · ${p.morceau} fini au poste ${p.poste} » ? Il reste dans l'historique, barré.`)) return;
+              void annulerPassage(p.id, "Annulé au bureau").then((r) => (r.ok ? setVersionPassages((v) => v + 1) : toast("⚠ " + r.error)));
+            }}
+          >
+            🏷 {texte}
+          </div>
+        )}
+        <input
+          className="hcell"
+          placeholder="🏷 fini"
+          disabled={dis}
+          title={
+            "Paquet FINI à ce poste dans l'heure : tapez son numéro ou scannez l'étiquette (douchette)." +
+            (anciens.length ? `\nAncien relevé « travaillé dessus » : ${pq.formatPaquets(anciens)}` : "")
+          }
+          style={{ display: "block", width: 64, fontSize: 10, padding: "2px 2px", fontWeight: 500, color: "var(--muted)", ...(disStyle ?? {}) }}
+          onKeyDown={(e) => {
+            if (e.key !== "Enter") return;
+            const el = e.target as HTMLInputElement;
+            const v = el.value.trim();
+            el.value = "";
+            if (v) void ajouterFini(ouvId, col, v);
+          }}
+        />
+      </div>
+    );
+  };
 
   return (
     <div className="page">
@@ -1263,6 +1495,33 @@ function JourDetail({
         </div>
       </div>
 
+      {nbPointes > 0 && (
+        <div className="no-print" style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 10, margin: "0 0 10px", padding: "8px 12px", borderRadius: 10, background: "#f1f5f9", fontSize: 13 }}>
+          <span>
+            🕒 <b>Pointage RH</b> du jour : <b style={{ color: "#256e46" }}>{presentsRh} présente(s)</b>
+            {" · "}
+            <b style={{ color: "#a4331f" }}>{absentsRh.length} absente(s)</b>
+            {retardsRh > 0 && (
+              <>
+                {" · "}
+                <b style={{ color: "#8a6215" }}>{retardsRh} en retard</b>
+              </>
+            )}
+            {nbPointes < roster.length && <span style={{ color: "#64748b" }}> · {roster.length - nbPointes} sans pointage</span>}
+          </span>
+          {absentsAMarquer.length > 0 && !dis && (
+            <button
+              className="btn-ic"
+              style={{ padding: "4px 12px", fontWeight: 700, background: "#fee2e2", color: "#a4331f", borderRadius: 8 }}
+              title="Met ABS sur toutes les heures encore vides des ouvrières absentes ou en congé selon la pointeuse"
+              onClick={() => onAbsentsRh(absentsAMarquer.map((o) => o.id))}
+            >
+              Marquer ABS les {absentsAMarquer.length} absente(s)
+            </button>
+          )}
+        </div>
+      )}
+
       <div className="twrap">
         <table key={j.id}>
           <thead>
@@ -1385,6 +1644,7 @@ function JourDetail({
                         ×
                       </button>
                     </div>
+                    <ChipPresence p={presOf(o)} />
                     <div className="oppost">
                       {o.poste}
                       {multi && (
@@ -1417,6 +1677,7 @@ function JourDetail({
                             style={{ boxShadow: "inset 0 0 0 2px #5b3fae", borderRadius: 4, cursor: "pointer" }}
                             onClick={() => onPostesHeure(o.id)}
                           />
+                          <CasePaquets ouvId={o.id} col={cn} />
                         </td>
                       );
                     }
@@ -1447,6 +1708,7 @@ function JourDetail({
                           onBlur={(e) => onOp(o.id, cn, e.target.value)}
                           onKeyDown={(e) => e.key === "Enter" && (e.target as HTMLInputElement).blur()}
                         />
+                        <CasePaquets ouvId={o.id} col={cn} />
                       </td>
                     );
                   })}
@@ -1534,6 +1796,118 @@ function JourDetail({
         </div>
       </div>
 
+      {suiviPaquets && passages.length > 0 && (
+        <div style={{ marginTop: 10 }}>
+          <RecapFinis passages={passages} roster={roster} m={{ ops: j.ops, opsDetail: j.opsDetail ?? {} }} cols={j.cols} taille={taillePq} />
+        </div>
+      )}
+      {suiviPaquets && ctrlPaquets && ctrlPaquets.utilise && (
+        <div
+          style={{
+            marginTop: 10,
+            border: "1px solid var(--border)",
+            borderRadius: 10,
+            background: "#fff",
+            padding: "10px 12px",
+          }}
+        >
+          <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap", marginBottom: 6 }}>
+            <b style={{ fontSize: 13 }}>🏷 Ancien relevé des paquets (numéros « travaillé dessus »)</b>
+            <span style={{ fontSize: 11, color: "var(--muted)" }}>
+              {carnetPq ? (
+                <>
+                  <b>{carnetPq.parNumero.size}</b> paquets créés à la coupe
+                </>
+              ) : (
+                <>
+                  paquets de <b>{taillePq}</b> pièces
+                </>
+              )}
+              {!carnetPq && nbPaquetsOf > 0 && (
+                <>
+                  {" · "}OF de {m?.qte} pièces = <b>{nbPaquetsOf}</b> paquets
+                </>
+              )}
+              {ctrlPaquets.couverture.nbVus > 0 && (
+                <>
+                  {" · "}vus aujourd&apos;hui : <b>{ctrlPaquets.couverture.nbVus}</b> (
+                  {pq.formatPaquets(ctrlPaquets.couverture.vus)})
+                </>
+              )}
+            </span>
+          </div>
+
+          {!ctrlPaquets.utilise ? (
+            <div style={{ fontSize: 11, color: "var(--muted)" }}>
+              Aucun numéro noté pour l&apos;instant. Dans la petite case <b>🏷</b> sous chaque heure, scannez
+              l&apos;étiquette du paquet — une douchette suffit, elle tape le code toute seule — ou tapez le numéro :{" "}
+              <b>12, 13</b> ou <b>12-15</b>. C&apos;est facultatif, et cela ne change rien au comptage de la
+              production.
+            </div>
+          ) : (
+            <>
+              {ctrlPaquets.alertes.length > 0 ? (
+                <ul style={{ margin: "0 0 8px", paddingLeft: 18, fontSize: 11.5 }}>
+                  {ctrlPaquets.alertes.map((a, i) => (
+                    <li key={i} style={{ color: a.niveau === "erreur" ? "#b91c1c" : "#b45309", fontWeight: 600 }}>
+                      {a.niveau === "erreur" ? "⛔" : "⚠"} {a.nom ? `${a.nom}${a.col ? ` · ${a.col}` : ""} — ` : ""}
+                      {a.message}
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <div style={{ fontSize: 11.5, color: "#15803d", fontWeight: 600, marginBottom: 8 }}>
+                  ✓ Les pièces déclarées tiennent dans les paquets notés.
+                </div>
+              )}
+              <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 11.5 }}>
+                <thead>
+                  <tr style={{ color: "var(--muted)", textAlign: "left" }}>
+                    <th style={{ padding: "2px 4px" }}>Ouvrière</th>
+                    <th style={{ padding: "2px 4px", textAlign: "right" }}>Pièces</th>
+                    <th style={{ padding: "2px 4px" }}>Paquets notés</th>
+                    <th style={{ padding: "2px 4px", textAlign: "right" }}>Contenu</th>
+                    <th style={{ padding: "2px 4px", textAlign: "right" }}>Écart</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {ctrlPaquets.bilans
+                    .filter((b) => b.paquets.length > 0)
+                    .map((b) => (
+                      <tr key={b.ouvId} style={{ borderTop: "1px solid var(--border)" }}>
+                        <td style={{ padding: "2px 4px", fontWeight: 600 }}>{b.nom}</td>
+                        <td style={{ padding: "2px 4px", textAlign: "right" }}>{b.pieces}</td>
+                        <td style={{ padding: "2px 4px", color: "var(--muted)" }}>
+                          {b.paquets.length} — {pq.formatPaquets(b.paquets)}
+                        </td>
+                        <td style={{ padding: "2px 4px", textAlign: "right" }}>{b.capacite}</td>
+                        <td
+                          style={{
+                            padding: "2px 4px",
+                            textAlign: "right",
+                            fontWeight: 700,
+                            color: b.alerte ? (b.alerte.niveau === "erreur" ? "#b91c1c" : "#b45309") : "var(--muted)",
+                          }}
+                        >
+                          {b.ecart > 0 ? `+${b.ecart}` : b.ecart}
+                        </td>
+                      </tr>
+                    ))}
+                </tbody>
+              </table>
+              <div style={{ marginTop: 6, fontSize: 10.5, color: "var(--muted)" }}>
+                Un écart négatif est normal : un paquet entamé en fin d&apos;heure se finit à l&apos;heure suivante. Ce
+                qui est impossible, c&apos;est de produire plus de pièces que les paquets notés n&apos;en contiennent.
+                {carnetPq
+                  ? " Les quantités sont celles des vrais paquets créés à la coupe, pas une moyenne."
+                  : " Faute de paquets créés à la coupe, le calcul utilise la taille de paquet réglée."}{" "}
+                Ce tableau ne compte pas la production : elle reste celle de la sortie de chaîne.
+              </div>
+            </>
+          )}
+        </div>
+      )}
+
       <EquilibragePanel state={state} journee={j} />
 
       <div className="note" style={{ marginTop: 10 }}>
@@ -1564,6 +1938,39 @@ function JourDetail({
           }}
         />{" "}
         % de rendement — réglage commun à tous les postes.
+        <br />
+        🏷{" "}
+        <label style={{ cursor: "pointer", fontWeight: 600 }}>
+          <input
+            type="checkbox"
+            checked={suiviPaquets}
+            onChange={(e) => onSuiviPaquets(e.target.checked)}
+            style={{ verticalAlign: "middle", marginRight: 4 }}
+          />
+          Relever les numéros de paquets
+        </label>{" "}
+        — une petite case sous chaque heure. L&apos;agent y <b>scanne l&apos;étiquette du paquet</b> (douchette au
+        bureau, caméra sur la tablette) ou tape le numéro ; un scan veut dire « on a travaillé dessus cette heure-ci »,
+        pas « c&apos;est fini ». Le passage remonte tout seul dans l&apos;écran Suivi paquets. Paquets de{" "}
+        <input
+          type="number"
+          min={1}
+          max={999}
+          defaultValue={state.reglages.taillePaquet}
+          onBlur={(e) => onTaillePaquet(+e.target.value)}
+          title="Pièces par paquet dans l'usine — un modèle peut en fixer une autre dans sa fiche"
+          style={{
+            width: 48,
+            padding: "1px 4px",
+            border: "1px solid var(--border)",
+            borderRadius: 5,
+            textAlign: "center",
+            fontWeight: 700,
+            fontSize: 11,
+          }}
+        />{" "}
+        pièces par défaut{m && m.taillePaquet ? ` (ce modèle : ${m.taillePaquet})` : ""}. Ce relevé ne compte jamais la
+        production.
       </div>
     </div>
   );
@@ -2065,7 +2472,7 @@ function printJournee(state: GpaoState, dayId: number) {
     String(s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 
   let h = `<h1>RAPPORT JOURNALIER DE PRODUCTION</h1>`;
-  h += `<div class="psub">${ENTREPRISE.nom} — Suivi de rendement chaîne · Document agent de méthode</div>`;
+  h += `<div class="psub">Lassanis Tunisie — Suivi de rendement chaîne · Document agent de méthode</div>`;
   h += `<div class="pmeta"><span><b>Date :</b> ${fmtDate(j.date)}</span><span><b>Chaîne :</b> ${esc(
     c?.nom ?? "?",
   )}${c?.chef ? ` (${esc(c.chef)})` : ""}</span><span><b>Modèle :</b> ${esc(m?.nom ?? "?")} — Réf ${esc(
@@ -2107,7 +2514,7 @@ function printJournee(state: GpaoState, dayId: number) {
   h += `<div class="psig"><div>Agent de méthode</div><div>Chef de chaîne</div><div>Direction production</div></div>`;
   h += `<div style="text-align:right;font-size:9px;color:#666;margin-top:8px">Imprimé le ${new Date().toLocaleString(
     "fr-FR",
-  )} — GPAO ${ENTREPRISE.nom}</div>`;
+  )} — GPAO Lassanis Tunisie</div>`;
 
   const w = window.open("", "_blank", "width=1100,height=800");
   if (!w) return;
@@ -2125,4 +2532,26 @@ function printJournee(state: GpaoState, dayId: number) {
   w.document.close();
   w.focus();
   setTimeout(() => w.print(), 250);
+}
+
+/* ─────────── présence du jour (pointage RH) ─────────── */
+
+type PresenceRh = { statut: string; libelle: string; entree: string; sortie: string; retard: number; absente: boolean; manuel: boolean };
+
+const COULEUR_PRESENCE: Record<string, string> = {
+  present: "#256e46", late: "#8a6215", absent: "#a4331f", leave: "#3d52a8", mission: "#68489a",
+  autorisation: "#3d52a8", ferie: "#0d6a6a", repos: "#64748b",
+};
+
+function ChipPresence({ p }: { p?: PresenceRh }) {
+  if (!p) return null;
+  const c = COULEUR_PRESENCE[p.statut] ?? "#64748b";
+  const h = p.entree ? ` ${p.entree}${p.sortie ? `–${p.sortie}` : ""}` : "";
+  return (
+    <div style={{ fontSize: 10.5, fontWeight: 700, color: c, lineHeight: 1.3 }} title={p.manuel ? "Journée corrigée dans le module RH" : "Lu sur la pointeuse"}>
+      ● {p.libelle}
+      {p.retard > 0 ? ` (+${p.retard} min)` : ""}
+      <span style={{ fontWeight: 500, color: "#64748b" }}>{h}</span>
+    </div>
+  );
 }

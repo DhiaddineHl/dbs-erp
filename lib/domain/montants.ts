@@ -12,6 +12,8 @@
 export const DEVISES = {
   EUR: { symbole: "€", decimales: 2, unite: ["euro", "euros"], fraction: ["centime", "centimes"] },
   TND: { symbole: "DT", decimales: 3, unite: ["dinar", "dinars"], fraction: ["millime", "millimes"] },
+  USD: { symbole: "$", decimales: 2, unite: ["dollar", "dollars"], fraction: ["cent", "cents"] },
+  GBP: { symbole: "£", decimales: 2, unite: ["livre sterling", "livres sterling"], fraction: ["penny", "pence"] },
 } as const;
 
 export type Devise = keyof typeof DEVISES;

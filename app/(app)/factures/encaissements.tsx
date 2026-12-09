@@ -7,6 +7,7 @@ import { MODES_PAIEMENT, STATUT_PAIEMENT, balanceAgee } from "@/lib/domain/finan
 import type { EncaissementRow } from "@/lib/services/finance";
 import { DEVISES, type Devise, type Montants, LISTE_DEVISES, formatMontant, formatMontants } from "@/lib/domain/montants";
 import * as A from "@/lib/actions/finance";
+import { dansPeriode, type Periode } from "@/lib/domain/periode";
 
 type Compte = { id: number; libelle: string };
 
@@ -25,10 +26,15 @@ export function Encaissements({
   lignes,
   comptes,
   toast,
+  periode,
 }: {
   lignes: EncaissementRow[];
   comptes: Compte[];
   toast: (m: string) => void;
+  /** Période choisie en haut de l'écran. Une facture d'une autre période
+   * reste affichée tant qu'il en reste à encaisser : un impayé de décembre ne
+   * disparaît pas le 1er janvier. */
+  periode?: Pick<Periode, "du" | "au">;
 }) {
   const router = useRouter();
   const [q, setQ] = useState("");
@@ -39,25 +45,31 @@ export function Encaissements({
   const filtrees = useMemo(() => {
     const n = q.trim().toLowerCase();
     return lignes.filter((l) => {
+      if (periode && !dansPeriode(l.date, periode) && !(l.reste > 0.005)) return false;
       if (statut && l.statut !== statut) return false;
       if (!n) return true;
       return `${l.num} ${l.marque} ${CLIENT_NAMES[l.clientKey] ?? l.clientKey}`.toLowerCase().includes(n);
     });
-  }, [lignes, q, statut]);
+  }, [lignes, q, statut, periode]);
 
   /* Par devise : une facture en dinars et une en euros ne se somment pas.
    * On encaisse le TTC ; le HT n'est rappelé que pour mémoire. */
   const totaux = useMemo(() => {
-    const t = { ht: {} as Montants, ttc: {} as Montants, encaisse: {} as Montants, reste: {} as Montants };
+    // Facturé et encaissé : les factures DE LA PÉRIODE. Reste à encaisser :
+    // tout ce qui est encore dû, y compris les périodes précédentes.
+    const t = { ht: {} as Montants, ttc: {} as Montants, encaisse: {} as Montants, reste: {} as Montants, anciens: {} as Montants };
     const plus = (m: Montants, d: Devise, v: number) => (m[d] = (m[d] ?? 0) + v);
     for (const l of filtrees) {
-      plus(t.ht, l.devise, l.totalHt);
-      plus(t.ttc, l.devise, l.total);
-      plus(t.encaisse, l.devise, l.regle);
+      const dedans = !periode || dansPeriode(l.date, periode);
+      if (dedans) {
+        plus(t.ht, l.devise, l.totalHt);
+        plus(t.ttc, l.devise, l.total);
+        plus(t.encaisse, l.devise, l.regle);
+      } else if (l.reste > 0.005) plus(t.anciens, l.devise, l.reste);
       plus(t.reste, l.devise, Math.max(0, l.reste));
     }
     return t;
-  }, [filtrees]);
+  }, [filtrees, periode]);
 
   const ligneOuverte = ouverte === null ? null : (lignes.find((l) => l.factureId === ouverte) ?? null);
 
@@ -89,7 +101,16 @@ export function Encaissements({
       <div className="kpi-grid">
         <Kpi label="Total TTC facturé" valeur={formatMontants(totaux.ttc)} sub={`HT : ${formatMontants(totaux.ht)}`} />
         <Kpi label="Encaissé" valeur={formatMontants(totaux.encaisse)} classe="green" />
-        <Kpi label="Reste à encaisser" valeur={formatMontants(totaux.reste)} classe="gold" />
+        <Kpi
+          label="Reste à encaisser"
+          valeur={formatMontants(totaux.reste)}
+          classe="gold"
+          sub={
+            Object.keys(totaux.anciens).length
+              ? `dont ${formatMontants(totaux.anciens)} de factures d'avant la période`
+              : undefined
+          }
+        />
         <Kpi
           label="Dont échu"
           valeur={formatMontants(echu)}

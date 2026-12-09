@@ -1,0 +1,53 @@
+@@NOM@@ — version installée sur l'ordinateur
+==============================================
+
+DÉMARRER
+  Double-cliquez sur l'icône « @@NOM@@ » du Bureau. Une fenêtre noire s'ouvre
+  (laissez-la ouverte, réduite si vous voulez), puis le navigateur affiche
+  PilotPro. La toute première fois, la création de la base prend 1 à 2 minutes.
+  Adresse : http://localhost:3000 (à mettre en favori).
+
+QUITTER
+  Menu Démarrer > @@NOM@@ > « Arrêter @@NOM@@ ». Une sauvegarde est faite
+  puis tout se ferme proprement. (Fermer la fenêtre noire arrête aussi
+  PilotPro, mais sans faire de sauvegarde.)
+
+VOS DONNÉES — ne rien perdre
+  Dossier d'installation :
+    Donnees\       la base de données, les fichiers joints (photos, PDF,
+                   dossiers techniques), les journaux
+    Sauvegardes\   les sauvegardes complètes, une par dossier daté
+  Sauvegardes automatiques :
+    - à chaque démarrage (si la dernière a plus de 20 h),
+    - une fois par jour tant que PilotPro est ouvert,
+    - à chaque arrêt par le raccourci « Arrêter ».
+  On garde les 30 dernières + une par mois sur 12 mois.
+  Sauvegarde immédiate : menu Démarrer > @@NOM@@ > « Sauvegarder maintenant ».
+
+  IMPORTANT : une sauvegarde sur le même disque ne protège pas d'une panne du
+  PC ou d'un vol. Copiez de temps en temps le dossier « Sauvegardes » sur une
+  clé USB ou un disque externe.
+
+REMETTRE UNE SAUVEGARDE
+  Menu Démarrer > @@NOM@@ > « Restaurer une sauvegarde », choisissez le numéro,
+  tapez OUI. L'état actuel est sauvegardé juste avant : on peut revenir en
+  arrière. Une sauvegarde copiée depuis une clé USB se remet en la faisant
+  glisser sur Restaurer.bat (dans le dossier d'installation).
+
+CHANGER DE PC
+  1. Sur l'ancien PC : « Arrêter », puis copiez le dossier Sauvegardes.
+  2. Sur le nouveau : installez, lancez une fois, puis « Restaurer une
+     sauvegarde » en faisant glisser le dossier de sauvegarde sur Restaurer.bat.
+
+MISE À JOUR
+  Lancez le nouvel installateur par-dessus : seul le dossier « systeme » est
+  remplacé. Donnees et Sauvegardes ne sont jamais touchés, ni par la mise à
+  jour ni par la désinstallation.
+
+PREMIÈRE CONNEXION
+  Les comptes de départ sont indiqués dans la notice de livraison.
+  Changez les mots de passe dès la première connexion (Paramètres > Utilisateurs).
+
+EN CAS DE PROBLÈME
+  Les journaux sont dans Donnees\journaux (lanceur.log, serveur.log,
+  postgres.log). Envoyez-les avec la description du problème.

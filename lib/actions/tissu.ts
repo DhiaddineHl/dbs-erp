@@ -1,15 +1,17 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { and, asc, eq, inArray, isNotNull, ne } from "drizzle-orm";
+import { and, asc, eq, inArray, isNull } from "drizzle-orm";
 import { db } from "@/lib/db";
-import { commande, tissuAffectation, tissuLot, tissuMouvement, tissuReception, tissuRouleau } from "@/lib/db/schema";
+import { client, commande, tissuAffectation, tissuLot, tissuMouvement, tissuReception, tissuRouleau } from "@/lib/db/schema";
+import { resolveClientId } from "@/lib/services/commandes";
 import { tissuLibereParLignes } from "@/lib/domain/feux";
 import { auteurTissu } from "@/lib/auth/tissu";
 import * as tx from "@/lib/domain/tissu";
 import * as svc from "@/lib/services/tissu";
 import * as rl from "@/lib/domain/rouleau";
-import { prochainCodeRouleau, recalculerStatut, type Executeur } from "@/lib/services/rouleaux";
+import { creerEtiquettesAMesurer, prochainCodeRouleau, recalculerStatut, type Executeur } from "@/lib/services/rouleaux";
+import { journaliser } from "@/lib/services/activite";
 
 /** Recalcule `commande.tissuLibere` pour une ou plusieurs commandes à partir
  * de ce que le magasin tissu leur a réellement affecté (lots + contrôle).
@@ -74,6 +76,9 @@ export type SaisieLot = {
   /** Rouleaux physiques du lot : chacun reçoit un ID permanent et son QR. Si
    * la liste est donnée, la quantité reçue du lot est leur somme. */
   rouleaux?: SaisieRouleau[];
+  /** Nombre d'étiquettes « à mesurer » : rouleaux dont le métrage sera saisi
+   * au scan, au magasin (en plus des rouleaux déjà saisis, le cas échéant). */
+  aMesurer?: string;
 };
 
 export type SaisieRouleau = { metrage?: string; annonce?: string; laize?: string; poids?: string; observations?: string };
@@ -91,6 +96,9 @@ function rouleauxSaisis(l: SaisieLot) {
     .filter((r) => r.metrage > 0)
     .slice(0, 300);
 }
+
+/** Nombre d'étiquettes « à mesurer » demandées pour un lot (300 au plus). */
+const nbAMesurer = (l: SaisieLot) => Math.min(300, entierOuNull(l.aMesurer) ?? 0);
 
 /** Crée les rouleaux d'un lot à réception : un code R-AAAA-NNNNNN chacun, statut
  * « en attente » (le scan au magasin les passera « en stock »), et un mouvement
@@ -145,7 +153,8 @@ const nombreOuNull = (s: string | undefined): number | null => {
 export async function creerReception(input: {
   date?: string;
   fournisseur?: string;
-  client?: string;
+  /** Fiche Clients (obligatoire) : le tissu est la matière de ce client. */
+  clientId?: number | null;
   blClient?: string;
   observations?: string;
   commandeFournisseur?: string;
@@ -153,8 +162,10 @@ export async function creerReception(input: {
 }): Promise<Result<{ receptionId: number; rouleauIds: number[] }>> {
   try {
     const a = await auteur();
+    const [cli] = input.clientId ? await db.select({ id: client.id, nom: client.nom }).from(client).where(eq(client.id, input.clientId)) : [];
+    if (!cli) return { ok: false, error: "Choisissez le client dans la liste (ou créez-le avec « + Nouveau client »)." };
     const lotsValides = (input.lots ?? []).filter(
-      (l) => nombre(l.quantiteRecue) > 0 || (l.couleur ?? "").trim() || rouleauxSaisis(l).length > 0,
+      (l) => nombre(l.quantiteRecue) > 0 || (l.couleur ?? "").trim() || rouleauxSaisis(l).length > 0 || nbAMesurer(l) > 0,
     );
     if (lotsValides.length === 0) return { ok: false, error: "Ajoutez au moins un lot avec une quantité." };
 
@@ -172,7 +183,8 @@ export async function creerReception(input: {
           numero,
           date: dateRecep,
           fournisseur: input.fournisseur ?? "",
-          client: input.client ?? "",
+          clientId: cli.id,
+          client: cli.nom,
           blClient: (input.blClient ?? "").trim(),
           observations: input.observations ?? "",
           commandeFournisseur: (input.commandeFournisseur ?? "").trim(),
@@ -190,7 +202,10 @@ export async function creerReception(input: {
         pris.push(identifiant);
 
         const rouleaux = rouleauxSaisis(l);
-        const qte = rouleaux.length
+        const aMesurer = nbAMesurer(l);
+        // Lot suivi par rouleau : son reçu est la somme des rouleaux MESURÉS
+        // (les étiquettes « à mesurer » l'augmenteront une à une, au scan).
+        const qte = rouleaux.length || aMesurer
           ? Math.round(rouleaux.reduce((s, r) => s + r.metrage, 0) * 100) / 100
           : nombre(l.quantiteRecue);
         const [lot] = await t
@@ -205,7 +220,7 @@ export async function creerReception(input: {
             laize: nombreOuNull(l.laize),
             quantiteRecue: qte,
             unite: l.unite || "m",
-            nbRouleaux: rouleaux.length || entierOuNull(l.nbRouleaux),
+            nbRouleaux: rouleaux.length + aMesurer || entierOuNull(l.nbRouleaux),
             note: l.note ?? "",
             lotFournisseur: (l.lotFournisseur ?? "").trim(),
             codeCouleur: (l.codeCouleur ?? "").trim(),
@@ -216,9 +231,10 @@ export async function creerReception(input: {
           })
           .returning({ id: tissuLot.id });
 
-        if (rouleaux.length) {
+        if (rouleaux.length || aMesurer) {
           // Un mouvement d'entrée PAR rouleau (la somme fait l'entrée du lot).
-          rouleauIds.push(...(await creerRouleauxReception(t, lot.id, rouleaux, numero, a.name)));
+          if (rouleaux.length) rouleauIds.push(...(await creerRouleauxReception(t, lot.id, rouleaux, numero, a.name)));
+          if (aMesurer) rouleauIds.push(...(await creerEtiquettesAMesurer(t, lot.id, aMesurer, a.name)));
         } else if (qte > 0) {
           await t.insert(tissuMouvement).values({
             lotId: lot.id,
@@ -247,7 +263,8 @@ export async function ajouterLot(receptionId: number, lot: SaisieLot): Promise<R
     let identifiant = (lot.identifiant ?? "").trim().toUpperCase() || tx.prochainIdentifiant(lot.couleur ?? "", pris);
     if (pris.map((x) => x.toUpperCase()).includes(identifiant)) identifiant = tx.prochainIdentifiant(lot.couleur ?? identifiant, pris);
     const rouleaux = rouleauxSaisis(lot);
-    const qte = rouleaux.length ? Math.round(rouleaux.reduce((s, r) => s + r.metrage, 0) * 100) / 100 : nombre(lot.quantiteRecue);
+    const aMesurer = nbAMesurer(lot);
+    const qte = rouleaux.length || aMesurer ? Math.round(rouleaux.reduce((s, r) => s + r.metrage, 0) * 100) / 100 : nombre(lot.quantiteRecue);
     const [rec] = await db.select({ numero: tissuReception.numero }).from(tissuReception).where(eq(tissuReception.id, receptionId));
     await db.transaction(async (t) => {
       const [row] = await t
@@ -262,14 +279,16 @@ export async function ajouterLot(receptionId: number, lot: SaisieLot): Promise<R
           laize: nombreOuNull(lot.laize),
           quantiteRecue: qte,
           unite: lot.unite || "m",
-          nbRouleaux: rouleaux.length || entierOuNull(lot.nbRouleaux),
+          nbRouleaux: rouleaux.length + aMesurer || entierOuNull(lot.nbRouleaux),
           note: lot.note ?? "",
           lotFournisseur: (lot.lotFournisseur ?? "").trim(),
           codeCouleur: (lot.codeCouleur ?? "").trim(),
         })
         .returning({ id: tissuLot.id });
-      if (rouleaux.length) await creerRouleauxReception(t, row.id, rouleaux, `${rec?.numero ?? ""} (ajout)`.trim(), a.name);
-      else if (qte > 0)
+      if (rouleaux.length || aMesurer) {
+        if (rouleaux.length) await creerRouleauxReception(t, row.id, rouleaux, `${rec?.numero ?? ""} (ajout)`.trim(), a.name);
+        if (aMesurer) await creerEtiquettesAMesurer(t, row.id, aMesurer, a.name);
+      } else if (qte > 0)
         await t.insert(tissuMouvement).values({ lotId: row.id, sens: "entree", quantite: qte, motif: "Réception (ajout)", createdBy: a.name });
     });
     revalider();
@@ -350,36 +369,57 @@ export async function majLot(lotId: number, champ: ChampLot, valeur: string): Pr
   }
 }
 
-/** Supprimer un lot n'est permis que s'il n'a encore RIEN vécu : pas de
- * rouleau réceptionné au magasin, pas d'autre mouvement que son entrée.
- * Au-delà, on corrige par des mouvements (l'historique ne s'efface pas). */
+/** Supprimer un lot n'est permis que pour une erreur de réception : le tissu
+ * n'est jamais sorti, ni revenu, ni rendu (règle : tx.refusSuppressionLot).
+ * Au-delà, l'historique ne s'efface pas : on archive le lot. */
 async function refusSuppressionLots(lotIds: number[]): Promise<string | null> {
   if (!lotIds.length) return null;
-  const [valide] = await db
-    .select({ code: tissuRouleau.code })
-    .from(tissuRouleau)
-    .where(and(inArray(tissuRouleau.lotId, lotIds), isNotNull(tissuRouleau.valideLe)))
-    .limit(1);
-  if (valide) return `Le rouleau ${valide.code} est déjà réceptionné au magasin : ce lot ne se supprime plus, corrigez par des mouvements.`;
-  const [vecu] = await db
-    .select({ id: tissuMouvement.id })
+  const ms = await db
+    .select({ id: tissuMouvement.id, sens: tissuMouvement.sens, quantite: tissuMouvement.quantite, annuleId: tissuMouvement.annuleId })
     .from(tissuMouvement)
-    .where(and(inArray(tissuMouvement.lotId, lotIds), isNotNull(tissuMouvement.rouleauId), ne(tissuMouvement.sens, "entree")))
-    .limit(1);
-  if (vecu) return "Des rouleaux de ce lot ont déjà des mouvements : il ne se supprime plus.";
-  return null;
+    .where(inArray(tissuMouvement.lotId, lotIds));
+  return tx.refusSuppressionLot(ms);
 }
 
-export async function supprimerLot(lotId: number): Promise<Result> {
+/** Supprime un lot ENTIER (ses rouleaux, étiquettes et mouvements d'entrée
+ * partent avec lui). Motif obligatoire, écrit au journal d'activité. */
+export async function supprimerLot(lotId: number, motif = ""): Promise<Result> {
   try {
-    await auteur();
+    const a = await auteur();
+    const [lot] = await db.select({ identifiant: tissuLot.identifiant, quantiteRecue: tissuLot.quantiteRecue, unite: tissuLot.unite }).from(tissuLot).where(eq(tissuLot.id, lotId));
+    if (!lot) return { ok: false, error: "Lot introuvable (déjà supprimé ?)." };
     const refus = await refusSuppressionLots([lotId]);
     if (refus) return { ok: false, error: refus };
     const affs = await db.select({ commandeId: tissuAffectation.commandeId }).from(tissuAffectation).where(eq(tissuAffectation.lotId, lotId));
+    const rouleaux = await db.select({ code: tissuRouleau.code }).from(tissuRouleau).where(eq(tissuRouleau.lotId, lotId));
     await db.delete(tissuLot).where(eq(tissuLot.id, lotId));
     // Les affectations de ce lot disparaissent en cascade : les commandes qui
     // en dépendaient perdent cette matière, leur feu tissu doit en tenir compte.
-    await recalculerTissuLibere(affs.map((a) => a.commandeId));
+    await recalculerTissuLibere(affs.map((x) => x.commandeId));
+    await journaliser(
+      "suppression",
+      "Magasin tissu",
+      `Lot ${lot.identifiant} supprimé par ${a.name} (${lot.quantiteRecue} ${lot.unite}${rouleaux.length ? `, ${rouleaux.length} rouleau(x) : ${rouleaux.map((r) => r.code).join(", ")}` : ""}) — motif : ${motif.trim() || "non précisé"}`,
+    );
+    revalider();
+    return { ok: true };
+  } catch (e) {
+    return fail(e);
+  }
+}
+
+/** Archive (range) un lot, ou le ressort. Rien n'est effacé : il quitte les
+ * listes de travail et reste consultable dans « Archivés ». */
+export async function archiverLot(lotId: number, archive: boolean): Promise<Result> {
+  try {
+    const a = await auteur();
+    const [lot] = await db
+      .update(tissuLot)
+      .set(archive ? { archive: true, archiveLe: new Date(), archivePar: a.name } : { archive: false, archiveLe: null, archivePar: "" })
+      .where(eq(tissuLot.id, lotId))
+      .returning({ identifiant: tissuLot.identifiant });
+    if (!lot) return { ok: false, error: "Lot introuvable." };
+    await journaliser("archivage", "Magasin tissu", `Lot ${lot.identifiant} ${archive ? "archivé" : "ressorti des archives"} par ${a.name}`);
     revalider();
     return { ok: true };
   } catch (e) {
@@ -577,8 +617,10 @@ export async function supprimerReception(id: number): Promise<Result> {
     await auteur();
     const lots = await db.select({ id: tissuLot.id }).from(tissuLot).where(eq(tissuLot.receptionId, id));
     const refus = await refusSuppressionLots(lots.map((l) => l.id));
-    if (refus) return { ok: false, error: refus.replace("ce lot", "ce bon") };
+    if (refus) return { ok: false, error: refus.replace("Ce lot", "Un lot de ce bon").replace("Archivez-le", "Archivez ses lots") };
+    const [rec] = await db.select({ numero: tissuReception.numero }).from(tissuReception).where(eq(tissuReception.id, id));
     await db.delete(tissuReception).where(eq(tissuReception.id, id));
+    await journaliser("suppression", "Magasin tissu", `Bon de réception ${rec?.numero ?? id} supprimé (${lots.length} lot(s))`);
     revalider();
     return { ok: true };
   } catch (e) {
@@ -659,6 +701,49 @@ export async function rendreAuClient(input: { lots: { lotId: number; quantite?: 
     });
     revalider();
     return { ok: true, numero };
+  } catch (e) {
+    return fail(e);
+  }
+}
+
+/* ─────────── client de la réception (fiche Clients) ─────────── */
+
+/** « + Nouveau client » depuis la réception tissu : crée la fiche dans la
+ * liste Clients — ou reprend celle qui existe déjà sous ce nom (casse,
+ * accents, espaces ignorés), pour ne pas créer de doublon. */
+export async function nouveauClientTissu(nom: string): Promise<Result<{ id: number; nom: string; existait: boolean }>> {
+  try {
+    await auteur();
+    const n = (nom ?? "").trim().replace(/\s+/g, " ");
+    if (n.length < 2) return { ok: false, error: "Écrivez le nom du client." };
+    const avant = await db.select({ id: client.id }).from(client);
+    const id = await resolveClientId(n);
+    if (!id) return { ok: false, error: "Client non créé." };
+    const [c] = await db.select({ id: client.id, nom: client.nom }).from(client).where(eq(client.id, id));
+    const existait = avant.some((x) => x.id === id);
+    if (!existait) await journaliser("creation", "Clients", `${c.nom} (depuis la réception tissu)`);
+    revalidatePath("/clients");
+    return { ok: true, id: c.id, nom: c.nom, existait };
+  } catch (e) {
+    return fail(e);
+  }
+}
+
+/** Rattache une ancienne réception (nom tapé à la main) à sa fiche client.
+ * Le nom saisi à l'époque reste écrit sur la réception ; le changement est
+ * tracé au journal d'activité. */
+export async function rattacherClient(receptionId: number, clientId: number): Promise<Result> {
+  try {
+    await auteur();
+    const [rec] = await db.select().from(tissuReception).where(eq(tissuReception.id, receptionId));
+    if (!rec) return { ok: false, error: "Réception introuvable." };
+    if (rec.clientId != null) return { ok: false, error: "Cette réception est déjà rattachée à un client." };
+    const [cli] = await db.select({ id: client.id, nom: client.nom }).from(client).where(eq(client.id, clientId));
+    if (!cli) return { ok: false, error: "Client introuvable." };
+    await db.update(tissuReception).set({ clientId: cli.id }).where(and(eq(tissuReception.id, receptionId), isNull(tissuReception.clientId)));
+    await journaliser("modification", "Magasin tissu", `${rec.numero} : client « ${rec.client || "aucun"} » rattaché à la fiche ${cli.nom}`);
+    revalidatePath("/magtissu");
+    return { ok: true };
   } catch (e) {
     return fail(e);
   }

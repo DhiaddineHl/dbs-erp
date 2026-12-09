@@ -86,9 +86,9 @@ Watch the deploy logs for `✓ Migrations up to date.` and the seed summary.
 ## Log in
 Default accounts (created by the seed — **change the password immediately**):
 
-- `admin@dbs.local` / `admin123` (admin)
-- `resp@dbs.local` / `resp123`
-- `dbs@dbs.local` / `dbs123`
+- `admin@lassanis.local` / `admin123` (admin)
+- `resp@lassanis.local` / `resp123`
+- `chef@lassanis.local` / `chef123`
 
 ## Notes
 - **Migrations & seed run on every deploy/restart** and are idempotent (seed only inserts what's
@@ -102,3 +102,25 @@ Default accounts (created by the seed — **change the password immediately**):
   - `railway run npm run db:seed` — seed the Railway DB from your machine
 - New schema changes: run `npm run db:generate` locally, commit the new `drizzle/*.sql`, and the
   next deploy applies them automatically.
+
+## Module RH (ex-PilotRH)
+
+Nothing extra is required: the RH tables come with migration 0054 and the RH
+screens are static files under `public/rh-app` and `public/rh-pub`.
+
+Optional variables (same meaning as in PilotRH):
+
+| Variable | Notes |
+|---|---|
+| `ANTHROPIC_API_KEY` | RH assistant and document reading (OCR). Without it those two features say so. |
+| `PILOTRH_MODEL` | Model used by the assistant (default `claude-sonnet-4-6`). |
+| `TZ_USINE` | Factory time zone for "today" (default `Africa/Tunis`). |
+
+The factory agent (folder `rh-agent/`) is downloaded ready-configured from
+RH → Sécurité & accès → Pointeuse. The kit uses the portal base address set in
+« QR rendement » (or the request host), followed by `/rh`.
+
+To keep the old PilotRH address alive for already-printed QR cards, deploy
+`outils/redirection-ancien-pilotrh` on the old PilotRH service with
+`PILOTPRO_URL` set — after running the data takeover (RH → Sécurité & accès →
+« Reprendre les données de l'ancien PilotRH »).

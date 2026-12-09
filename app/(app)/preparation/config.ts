@@ -1,7 +1,7 @@
 import { Boxes, ClipboardList, Landmark, Layers, PencilRuler, type LucideIcon } from "lucide-react";
 import type { PreparationRow } from "@/lib/services/preparation";
 import type { DomaineDroit } from "@/lib/domain/feux";
-import { ENTREPRISE } from "@/lib/entreprise";
+import { SOCIETE_NOM } from "@/lib/societe";
 
 /* Les cinq écrans partagent la même mécanique — KPI, onglets, recherche,
  * tableau, fiche dépliante. Chacun ne fournit que sa configuration, comme le
@@ -171,7 +171,7 @@ const MAGFOUR: EcranConfig = {
   sous: "Réception des fournitures par commande et par modèle",
   aide:
     "Le prévu se calcule depuis la nomenclature du modèle (qté par pièce × pièces + casse) — bouton « Appliquer la " +
-    "nomenclature ». Chaque ligne a son origine : fournie par le client, ou achetée par " + ENTREPRISE.nomCourt + " (CMT). Les réceptions se " +
+    "nomenclature ». Chaque ligne a son origine : fournie par le client, ou achetée par " + SOCIETE_NOM + " (CMT). Les réceptions se " +
     "saisissent par bon du client (plusieurs commandes d'un coup), les excédents partent en restes client. Dès " +
     "qu'une ligne de détail existe, c'est elle qui pilote le feu et le statut global se verrouille.",
   domaine: "four",
@@ -274,14 +274,15 @@ const NOMEN: EcranConfig = {
   sous: "Consommations tissu et besoins par commande",
   aide:
     "La consommation théorique (m/pièce) et le taux de chute déterminent le besoin total en tissu, que le magasin " +
-    "tissu compare au métrage reçu. La consommation réelle se saisit après coupe pour mesurer l'écart. Cette étape " +
+    "tissu compare au métrage affecté. La « conso plan de coupe » (m/pièce) vient du plan de coupe validé ; la " +
+    "consommation vraiment constatée à la coupe est dans les fiches de coupe. Cette étape " +
     "ne bloque pas le lancement, mais sans elle le magasin ne peut pas vérifier ses quantités.",
   domaine: "nomen",
   defaut: "asaisir",
   onglets: [
     { k: "asaisir", label: "À saisir", test: (r) => (r.consoTheo ?? 0) <= 0 && !r.lancee },
     { k: "saisie", label: "Saisies", test: (r) => (r.consoTheo ?? 0) > 0 },
-    { k: "reel", label: "Conso réelle", test: (r) => (r.consoReel ?? 0) > 0 },
+    { k: "reel", label: "Conso plan de coupe", test: (r) => (r.consoReel ?? 0) > 0 },
     { k: "ecart", label: "Écart > 5 %", test: (r) => r.ecartConsoPct != null && Math.abs(r.ecartConsoPct) > 5 },
     { k: "all", label: "Tout", test: null },
   ],
@@ -292,7 +293,7 @@ const NOMEN: EcranConfig = {
     { titre: "Conso théo.", align: "center" },
     { titre: "Chute", align: "center" },
     { titre: "Besoin total", align: "center" },
-    { titre: "Conso réelle", align: "center" },
+    { titre: "Conso plan de coupe", align: "center" },
     { titre: "Écart", align: "center" },
   ],
   kpis: (rows) => {

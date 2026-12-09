@@ -17,7 +17,7 @@ import { type Auteur, journaliserFiche, type Tx } from "@/lib/services/journal-f
 import { getSetting } from "@/lib/services/permissions";
 
 /* Magasin fournitures — nomenclature par modèle, réceptions par bon client,
- * restes, demandes au client, liste d'achat DBS, relances.
+ * restes, demandes au client, liste d'achat Lassanis Tunisie, relances.
  *
  * La ligne de fourniture d'une commande (commande_fourniture_ligne) reste LA
  * vérité du feu « fournitures » : tout ce qui suit l'alimente —
@@ -42,9 +42,18 @@ type CommandePorteuse = {
   client: string;
   cle: string;
   pieces: number;
+  /** Grille de tailles du groupe (porteur + rattachés), pour les
+   * consommations qui varient selon la taille. */
+  piecesParTaille: Record<string, number>;
   dateExport: string;
   lancee: boolean;
 };
+
+function grilleGroupe(cs: { tailles: { taille: string; qte: number }[] | null }[]): Record<string, number> {
+  const out: Record<string, number> = {};
+  for (const c of cs) for (const t of c.tailles ?? []) if (t.taille && t.qte > 0) out[t.taille] = (out[t.taille] ?? 0) + t.qte;
+  return out;
+}
 
 /** Les commandes qui portent leurs fournitures (un OF rattaché est porté par
  * son porteur), non archivées, avec les pièces à couvrir (groupe compris). */
@@ -66,7 +75,7 @@ async function commandesPorteuses(ex: Pick<typeof db, "select"> = db): Promise<C
   const ids = new Set(rows.map((r) => r.c.id));
   return rows
     .filter(({ c }) => c.parentId == null || !ids.has(c.parentId))
-    .filter(({ c }) => !(c.qte > 0 && c.factureQte >= c.qte))
+    .filter(({ c }) => !biz.estLivree(c))
     .map(({ c, clientNom }) => ({
       id: c.id,
       of: c.ofNumber,
@@ -76,6 +85,7 @@ async function commandesPorteuses(ex: Pick<typeof db, "select"> = db): Promise<C
       client: clientNom ?? "",
       cle: fo.cleModele(c.refArticle, c.modele),
       pieces: biz.totauxGroupe(c, enfants.get(c.id) ?? []).qte,
+      piecesParTaille: grilleGroupe([c, ...(enfants.get(c.id) ?? [])]),
       dateExport: c.dateExport ?? "",
       lancee: lancees.has(c.id),
     }));
@@ -180,7 +190,7 @@ async function synchroniserUne(tx: Tx, c: CommandePorteuse, nomen: LigneNomencla
   const lignes = await tx.select().from(commandeFournitureLigne).where(eq(commandeFournitureLigne.commandeId, c.id));
   let changements = 0;
   for (const n of nomen) {
-    const prevu = fo.prevuNomenclature(n.qteParPiece, c.pieces, n.cassePct, n.unite);
+    const prevu = fo.prevuNomenclatureParTaille(n, c.pieces, c.piecesParTaille);
     const liee =
       lignes.find((l) => l.nomenclatureId === n.id) ??
       lignes.find((l) => l.nomenclatureId == null && normDesig(l.designation) === normDesig(n.designation) && !!n.designation);

@@ -125,7 +125,7 @@ describe("normaliserParams", () => {
   });
   it("garde la devise de l'usine, euros par défaut (anciens réglages)", () => {
     assert.equal(normaliserParams({ deviseUsine: "TND" }).deviseUsine, "TND");
-    assert.equal(normaliserParams({ deviseUsine: "USD" }).deviseUsine, "EUR");
+    assert.equal(normaliserParams({ deviseUsine: "CHF" }).deviseUsine, "EUR");
     assert.equal(normaliserParams({ chargesMensuelles: 44000 }).deviseUsine, "EUR");
   });
 });

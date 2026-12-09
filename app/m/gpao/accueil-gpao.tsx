@@ -5,7 +5,6 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { ouvrirJourneeTablette } from "@/lib/actions/saisie-gpao";
-import { ENTREPRISE } from "@/lib/entreprise";
 
 type Chaine = {
   id: number;
@@ -44,7 +43,7 @@ export function AccueilGpao({
   return (
     <div className="min-h-screen bg-slate-100 text-slate-900">
       <div className="mx-auto max-w-5xl px-4 pb-16 pt-4">
-        <div className="text-[11px] font-semibold uppercase tracking-widest text-slate-500">{ENTREPRISE.nom} · Saisie production · {utilisateur}</div>
+        <div className="text-[11px] font-semibold uppercase tracking-widest text-slate-500">Lassanis Tunisie · Saisie production · {utilisateur}</div>
         <div className="mb-4 flex flex-wrap items-center gap-3">
           <h1 className="text-3xl font-black">Choisissez la chaîne</h1>
           <div className="ml-auto flex items-center gap-2">

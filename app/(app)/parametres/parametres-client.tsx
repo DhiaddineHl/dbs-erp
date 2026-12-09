@@ -18,17 +18,18 @@ import { NAV_STRUCTURE } from "@/lib/nav";
 import type { RoleRow } from "@/lib/services/permissions";
 import type { TauxChangeRow } from "@/lib/services/taux-change";
 import { TauxChangePanel } from "./taux-change";
+import { ligneSociete, societeComplete, SOCIETE_NOM, type Societe } from "@/lib/societe";
 import {
   createUserAction,
   creerRoleAction,
   deleteUserAction,
   majRoleAction,
   setPrixFaconAction,
+  setSocieteAction,
   supprimerRoleAction,
   togglePermissionAction,
   updateUserAction,
 } from "./actions";
-import { ENTREPRISE } from "@/lib/entreprise";
 
 type ManagedUser = { id: string; name: string; email: string; role: string };
 type PermMatrix = Record<string, Record<string, boolean>>;
@@ -39,12 +40,14 @@ export function ParametresClient({
   roles,
   prixFacon,
   taux,
+  societe,
 }: {
   users: ManagedUser[];
   matrix: PermMatrix;
   roles: RoleRow[];
   prixFacon: number;
   taux: TauxChangeRow[];
+  societe: Societe;
 }) {
   const router = useRouter();
   const [userDialog, setUserDialog] = useState<{ open: boolean; edit: ManagedUser | null }>({ open: false, edit: null });
@@ -75,12 +78,15 @@ export function ParametresClient({
         description="Configuration, données et permissions par rôle — comptes gérés par Better Auth"
       />
 
+      {/* ── Société ── */}
+      <FicheSociete societe={societe} />
+
       {/* ── Financier ── */}
       <SectionPanel title="Paramètres financiers" icon="💶">
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <div className="flex flex-col gap-1.5">
             <Label className="text-[11px] font-semibold text-secondary-foreground">
-              Prix façon {ENTREPRISE.nomCourt} par défaut (€/pcs)
+              Prix façon Lassanis Tunisie par défaut (€/pcs)
             </Label>
             <Input
               type="number"
@@ -89,10 +95,6 @@ export function ParametresClient({
               className="bg-card"
               onBlur={(e) => run(setPrixFaconAction(parseFloat(e.target.value) || 3.5), "Paramètre enregistré")}
             />
-          </div>
-          <div className="flex flex-col gap-1.5">
-            <Label className="text-[11px] font-semibold text-secondary-foreground">Société</Label>
-            <Input value={`${ENTREPRISE.nom} — ${ENTREPRISE.activite}`} disabled className="bg-muted" />
           </div>
         </div>
       </SectionPanel>
@@ -147,7 +149,7 @@ export function ParametresClient({
                     <Button variant="ghost" size="icon-sm" onClick={() => setUserDialog({ open: true, edit: u })}>
                       <Pencil className="size-3.5" />
                     </Button>
-                    {u.email !== "admin@dbs.local" && (
+                    {u.email !== "admin@lassanis.local" && (
                       <Button
                         variant="ghost"
                         size="icon-sm"
@@ -486,5 +488,59 @@ function RoleDialog({
         </DialogFooter>
       </DialogContent>
     </Dialog>
+  );
+}
+
+/* Fiche société : saisie par l'administrateur, reprise sur les factures,
+ * relances et documents imprimés. */
+function FicheSociete({ societe }: { societe: Societe }) {
+  const router = useRouter();
+  const [f, setF] = useState<Societe>(societe);
+  const [pending, start] = useTransition();
+  const champ = (k: keyof Societe, label: string, placeholder: string, requis = false, large = false) => (
+    <div className={`flex flex-col gap-1.5 ${large ? "sm:col-span-2" : ""}`}>
+      <Label className="text-[11px] font-semibold text-secondary-foreground">
+        {label} {requis && <span className="text-red-600">*</span>}
+      </Label>
+      <Input value={f[k]} placeholder={placeholder} className="bg-card" onChange={(e) => setF({ ...f, [k]: e.target.value })} />
+    </div>
+  );
+  return (
+    <div id="societe">
+      <SectionPanel title={`Société — ${SOCIETE_NOM}`} icon="🏢">
+        {!societeComplete(societe) && (
+          <div className="mb-3 rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-900">
+            Saisissez l&apos;adresse et le matricule fiscal : ils apparaissent sur les factures, les relances et les documents imprimés.
+          </div>
+        )}
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+          {champ("raisonSociale", "Raison sociale", "STE LASSANIS TUNISIE", true)}
+          {champ("matriculeFiscal", "Matricule fiscal", "ex. 1234567A/A/M/000", true)}
+          {champ("adresse", "Adresse", "rue, ville, code postal", true, true)}
+          {champ("telephone", "Téléphone", "facultatif")}
+          {champ("email", "E-mail", "facultatif")}
+        </div>
+        <div className="mt-3 flex flex-wrap items-center gap-3">
+          <Button
+            size="sm"
+            disabled={pending}
+            onClick={() =>
+              start(async () => {
+                const r = await setSocieteAction(f);
+                if (r.ok) {
+                  toast.success("Fiche société enregistrée");
+                  router.refresh();
+                } else toast.error(r.error || "Erreur");
+              })
+            }
+          >
+            Enregistrer la fiche société
+          </Button>
+          <span className="text-[11px] text-muted-foreground">
+            Aperçu de l&apos;en-tête : <b>{f.raisonSociale || "—"}</b> · {ligneSociete(f) || "adresse et MF à saisir"}
+          </span>
+        </div>
+      </SectionPanel>
+    </div>
   );
 }

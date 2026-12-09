@@ -1,11 +1,12 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { apercuCommande, montantSaisi, quantiteSaisie } from "./commande";
+import { apercuCommande, clotureCommande, etatCycle, montantSaisi, motifRefusSuppression, quantiteSaisie } from "./commande";
+import * as biz from "./commande";
 
 /* Les règles de saisie du carnet de commandes.
  *
  * Ce qui est vérifié ici est ce qui décide d'un prix : la marge affichée
- * pendant la frappe et la règle DBS. Une erreur de virgule ou une marge
+ * pendant la frappe et la règle atelier interne. Une erreur de virgule ou une marge
  * fantôme sur de l'interne se voit dans les KPI de la page. */
 
 describe("montantSaisi", () => {
@@ -84,7 +85,7 @@ describe("apercuCommande — sous-traitance", () => {
   });
 });
 
-describe("apercuCommande — règle DBS", () => {
+describe("apercuCommande — règle atelier interne", () => {
   it("traite un façonnier vide comme de l'interne, marge nulle", () => {
     const a = apercuCommande({ faconnier: "", prixVente: "18,50", prixFacon: "6,20", qte: "1000" });
     assert.equal(a.interne, true);
@@ -95,8 +96,8 @@ describe("apercuCommande — règle DBS", () => {
     assert.equal(a.ca, 18500, "le CA reste celui de la vente");
   });
 
-  it("reconnaît DBS et INTERNE quelle que soit la casse", () => {
-    for (const f of ["DBS", "dbs", "Dbs", "INTERNE", "interne"]) {
+  it("reconnaît LASSANIS et INTERNE quelle que soit la casse", () => {
+    for (const f of ["LASSANIS", "lassanis", "Lassanis Tunisie", "INTERNE", "interne"]) {
       assert.equal(apercuCommande({ faconnier: f, prixVente: "10", prixFacon: "4" }).interne, true, f);
     }
   });
@@ -109,8 +110,8 @@ describe("apercuCommande — règle DBS", () => {
     assert.equal(a.margeUnitaire, 0);
   });
 
-  it("ne confond pas un façonnier dont le nom contient DBS", () => {
-    const a = apercuCommande({ faconnier: "DBS CONFECTION", prixVente: "10", prixFacon: "4" });
+  it("ne confond pas un façonnier dont le nom contient LASSANIS", () => {
+    const a = apercuCommande({ faconnier: "LASSANIS CONFECTION", prixVente: "10", prixFacon: "4" });
     assert.equal(a.interne, false);
     assert.equal(a.margeUnitaire, 6);
   });
@@ -133,5 +134,56 @@ describe("apercuCommande — bandeau vide", () => {
     assert.equal(a.ca, 0);
     assert.equal(a.margeTotale, 0);
     assert.equal(a.tauxPct, 100, "le taux reste celui du prix unitaire");
+  });
+});
+
+describe("clotureCommande — commandes à ranger", () => {
+  const base = { qte: 1000, produit: 0, factureQte: 0, prixVente: null, prixFacon: null, dateExport: null, dateExportReel: null, receptTissu: null, archived: false, statutManuel: null };
+  it("en cours : rien", () => assert.equal(clotureCommande(base), ""));
+  it("facturée même partiellement (995 / 1000)", () => assert.equal(clotureCommande({ ...base, factureQte: 995 }), "facturee"));
+  it("expédiée, exportée ou livrée à la main", () => {
+    assert.equal(clotureCommande({ ...base, magasinExpedie: true }), "livree");
+    assert.equal(clotureCommande({ ...base, dateExportReel: "2026-09-01" }), "livree");
+    assert.equal(clotureCommande({ ...base, statutManuel: "livree" }), "livree");
+    assert.equal(clotureCommande({ ...base, statutLog: "pret" }), "");
+  });
+});
+
+describe("cycle de commande et suppression", () => {
+  const base = { qte: 1000, produit: 0, factureQte: 0, prixVente: null, prixFacon: null, dateExport: null, dateExportReel: null, receptTissu: null, archived: false, statutManuel: null };
+  it("terminée = livrée ET facturée", () => {
+    assert.equal(etatCycle({ ...base, magasinExpedie: true }), "active");
+    assert.equal(etatCycle({ ...base, factureQte: 1000 }), "active");
+    assert.equal(etatCycle({ ...base, magasinExpedie: true, factureQte: 995 }), "terminee");
+    assert.equal(etatCycle({ ...base, archived: true }), "archivee");
+  });
+  it("une commande avec historique ne se supprime pas", () => {
+    const h = { of: "OF-1", coupes: 0, plan: false, receptions: 0, livraisons: 0, mouvementsTissu: 0, produit: 0, factureQte: 0, facNums: [] };
+    assert.equal(motifRefusSuppression(h), null);
+    assert.match(motifRefusSuppression({ ...h, coupes: 2, plan: true }) ?? "", /coupe, plan de coupe.*archivez/);
+  });
+});
+
+describe("date réelle d'arrivée du tissu", () => {
+  it("le magasin par lots fait foi", () => {
+    assert.equal(biz.dateTissuRecu({ dateLots: "2026-10-12", dateSaisie: "2026-09-01" }), "2026-10-12");
+  });
+  it("sans lot, l'ancien champ saisi à la main reste lu", () => {
+    assert.equal(biz.dateTissuRecu({ dateLots: "", dateSaisie: "2026-09-01" }), "2026-09-01");
+  });
+  it("un OF réuni reprend la réception de son porteur", () => {
+    assert.equal(biz.dateTissuRecu({ dateLotsPorteur: "2026-10-12" }), "2026-10-12");
+    // Ce que l'OF a reçu lui-même passe devant celle du porteur.
+    assert.equal(biz.dateTissuRecu({ dateLots: "2026-10-05", dateLotsPorteur: "2026-10-12" }), "2026-10-05");
+  });
+  it("rien reçu : chaîne vide, pas une fausse date", () => {
+    assert.equal(biz.dateTissuRecu({}), "");
+    assert.equal(biz.dateTissuRecu({ dateLots: null, dateSaisie: null }), "");
+  });
+  it("retard de l'arrivée sur la date promise", () => {
+    assert.equal(biz.retardReception("2026-10-05", "2026-10-12"), 7);
+    assert.equal(biz.retardReception("2026-10-12", "2026-10-05"), -7);
+    assert.equal(biz.retardReception("2026-10-05", ""), null);
+    assert.equal(biz.retardReception(null, "2026-10-05"), null);
   });
 });

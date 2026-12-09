@@ -30,17 +30,23 @@ export const commandeTds = pgTable(
     commandeId: integer()
       .notNull()
       .references(() => commande.id, { onDelete: "cascade" }),
-    /** Rang dans le cycle : TDS1, TDS2… */
+    /** Rang dans le cycle : TDS1, TDS2… (par nature). */
     n: integer().notNull(),
+    /** tds = tête de série (décide l'OK production) · ok = pièces envoyées
+     * pour l'OK LIVRAISON (n'entre pas dans l'OK production). */
+    nature: text().notNull().default("tds"),
     envoi: date(),
     retour: date(),
     /** attente | ok | refus */
     verdict: text().notNull().default("attente"),
     commentaire: text().notNull().default(""),
+    /** Envoi au client : transporteur (DHL…) et numéro de suivi. */
+    transporteur: text().notNull().default(""),
+    suivi: text().notNull().default(""),
     par: text().notNull().default(""),
     createdAt: timestamp().notNull().defaultNow(),
   },
-  (t) => [unique("commande_tds_rang").on(t.commandeId, t.n), index("commande_tds_cmd_idx").on(t.commandeId)],
+  (t) => [unique("commande_tds_rang").on(t.commandeId, t.nature, t.n), index("commande_tds_cmd_idx").on(t.commandeId)],
 );
 
 /** Étapes du bureau modélisme : patronage et tracés, toutes deux bloquantes. */
@@ -91,7 +97,7 @@ export const commandeFournitureLigne = pgTable(
     qtePrevue: doublePrecision().notNull().default(0),
     qteRecue: doublePrecision().notNull().default(0),
     unite: text().notNull().default("pcs"),
-    /** client = fourni par le client (CM) | dbs = acheté par DBS (CMT). */
+    /** client = fourni par le client (CM) | dbs = acheté par Lassanis Tunisie (CMT). */
     origine: text().notNull().default("client"),
     /** Fournisseur, pour une ligne achetée par DBS (liste d'achat). */
     fournisseur: text().notNull().default(""),
@@ -124,6 +130,18 @@ export const fournitureNomenclature = pgTable(
     origine: text().notNull().default("client"),
     fournisseur: text().notNull().default(""),
     ordre: integer().notNull().default(0),
+    /* ── renseignés par l'import du dossier technique ── */
+    /** Consommation par taille quand elle varie (sinon null : qteParPiece vaut
+     * pour toutes). Une taille absente prend qteParPiece. */
+    qteParTaille: jsonb().$type<Record<string, number>>(),
+    code: text().notNull().default(""),
+    reference: text().notNull().default(""),
+    couleur: text().notNull().default(""),
+    laize: doublePrecision(),
+    partie: text().notNull().default(""),
+    emplacement: text().notNull().default(""),
+    commentaire: text().notNull().default(""),
+    dtImportId: integer(),
     createdAt: timestamp().notNull().defaultNow(),
   },
   (t) => [index("fourniture_nomenclature_cle_idx").on(t.modeleCle)],
@@ -246,6 +264,11 @@ export const commandePlan = pgTable("commande_plan", {
   maxPlis: integer().notNull().default(100),
   /** Surplus toléré par taille quand le proposeur arrondit. */
   surplusTolere: integer().notNull().default(0),
+
+  /** Liasses de ce modèle pour le suivi par paquets : « Col », « Devant »,
+   * « Manches », « Dos ». Choisies depuis un gabarit réutilisable puis
+   * ajustables. Vide = le paquet voyage d'un seul bloc. */
+  liasses: jsonb().$type<string[]>().notNull().default([]),
 
   par: text().notNull().default(""),
   date: date(),

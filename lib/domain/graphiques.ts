@@ -16,7 +16,6 @@
  *  3. Les mois sans facture sont insérés à zéro : un axe temporel qui saute
  *     un mois ment sur la pente.
  */
-import { ENTREPRISE } from "@/lib/entreprise";
 
 export type LigneCoutee = {
   /** Date de la facture, ISO `YYYY-MM-DD`. */
@@ -39,7 +38,7 @@ const arrondi = (n: number) => Math.round(n * 100) / 100;
 export type Origine = "interne" | "faconnier" | "nonRenseigne";
 
 export const LIBELLES_ORIGINE: Record<Origine, string> = {
-  interne: `Interne ${ENTREPRISE.nomCourt}`,
+  interne: "Interne Lassanis Tunisie",
   faconnier: "Façonniers",
   nonRenseigne: "Non renseigné",
 };
@@ -229,7 +228,7 @@ export type PartProduction = {
 export type RepartitionProduction = {
   parts: PartProduction[];
   total: number;
-  /** Part interne DBS, en pourcentage entier du total. */
+  /** Part interne Lassanis Tunisie, en pourcentage entier du total. */
   pctInterne: number;
 };
 

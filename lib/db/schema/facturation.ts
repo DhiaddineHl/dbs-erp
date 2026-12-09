@@ -29,7 +29,7 @@ export const facture = pgTable(
     pieces: integer().notNull().default(0),
     /** Total HORS TAXES — base du chiffre d'affaires et des marges. */
     total: doublePrecision().notNull().default(0),
-    /** Devise du document : EUR | TND. */
+    /** Devise du document : EUR | TND | USD | GBP. */
     devise: text().notNull().default("EUR"),
     /** Taux de TVA saisi à l'émission (%), 0 par défaut. Figé sur la facture. */
     tauxTva: doublePrecision().notNull().default(0),
@@ -42,6 +42,17 @@ export const facture = pgTable(
     incoterm: text().notNull().default(""),
     paiement: text().notNull().default(""),
     matieres: jsonb().$type<string[]>().notNull().default([]),
+    /* ── modèle de facture Lassanis : taxes tunisiennes, client figé ──
+     * (la devise est la colonne `devise` ci-dessus ; `tauxTva`, `montantTva`
+     * et `totalTtc` sont recalculés depuis `taxes` à chaque enregistrement :
+     * montantTva = FODEC + TVA + timbre). */
+    /** FODEC, TVA, droit de timbre, mention d'exonération (null = facture export sans taxes). */
+    taxes: jsonb().$type<{ fodecOn: boolean; fodecTaux: number; tva: number; tvaSurFodec: boolean; timbreOn: boolean; timbre: number; exoneration: string }>(),
+    colis: text().notNull().default(""),
+    /** Client tel qu'imprimé sur la facture (copie : une facture ne change plus). */
+    clientAdresse: text().notNull().default(""),
+    clientMf: text().notNull().default(""),
+    livraison: text().notNull().default(""),
     // Soft delete: null = active. Set when "deleted" in the registre so the
     // "restore" UX keeps working without losing data.
     deletedAt: timestamp(),
@@ -59,7 +70,7 @@ export const factureLigne = pgTable("facture_ligne", {
   desig: text().notNull().default(""),
   ref: text().notNull().default(""),
   couleur: text().notNull().default(""),
-  qte: integer().notNull().default(0),
+  qte: doublePrecision().notNull().default(0),
   pu: doublePrecision().notNull().default(0),
   mt: doublePrecision().notNull().default(0),
 });

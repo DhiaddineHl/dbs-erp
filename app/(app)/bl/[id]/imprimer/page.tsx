@@ -4,7 +4,7 @@ import { STATUTS_BL, type StatutBl } from "@/lib/domain/aval";
 import { getBl } from "@/lib/services/aval";
 import { BoutonImprimer } from "@/components/shared/bouton-imprimer";
 import { formatMontant } from "@/lib/domain/montants";
-import { ENTREPRISE } from "@/lib/entreprise";
+import { EnteteSociete } from "@/components/shared/entete-societe";
 
 const nb = new Intl.NumberFormat("fr-FR");
 const dateFr = (iso: string) => (/^\d{4}-\d{2}-\d{2}$/.test(iso) ? iso.split("-").reverse().join("/") : iso || "—");
@@ -36,7 +36,7 @@ export default async function BlImprimerPage({ params }: { params: Promise<{ id:
 
       <div className="flex items-start justify-between border-b-2 border-neutral-900 pb-3">
         <div>
-          <div className="text-xl font-extrabold tracking-tight">{ENTREPRISE.nomMaj}</div>
+          <EnteteSociete />
           <div className="text-[11px] uppercase tracking-widest text-neutral-500">Confection export</div>
         </div>
         <div className="text-right">
@@ -57,6 +57,7 @@ export default async function BlImprimerPage({ params }: { params: Promise<{ id:
         <div className="rounded border border-neutral-300 px-3 py-2">
           <div className="text-[9.5px] font-bold uppercase text-neutral-500">Transport</div>
           <div className="text-[14px] font-bold">{b.transporteur || "—"}</div>
+          {b.suivi && <div className="font-mono text-[12px]">Suivi : {b.suivi}</div>}
           <div className="mt-0.5 text-[12px] text-neutral-500">
             {b.lignes.length} ligne(s) · {nb.format(b.totalQte)} pièces
           </div>
@@ -83,7 +84,18 @@ export default async function BlImprimerPage({ params }: { params: Promise<{ id:
           {b.lignes.map((l) => (
             <tr key={l.id} className="border-b border-neutral-200">
               <td className="py-1.5 pl-1 font-semibold">{l.of}</td>
-              <td className="py-1.5">{l.modele}</td>
+              <td className="py-1.5">
+                {l.modele}
+                {/* Le détail par taille, quand on le connaît (colisage). */}
+                {Object.keys(l.tailles ?? {}).length > 0 && (
+                  <div className="text-[10px] text-neutral-600">
+                    {Object.entries(l.tailles)
+                      .filter(([, n]) => n > 0)
+                      .map(([t, n]) => `${t} : ${n}`)
+                      .join(" · ")}
+                  </div>
+                )}
+              </td>
               <td className="py-1.5">{l.refArticle || "—"}</td>
               <td className="py-1.5">{l.couleur || "—"}</td>
               <td className="py-1.5 pr-1 text-right font-bold tabular-nums">{nb.format(l.qteLivree)}</td>
@@ -137,7 +149,7 @@ export default async function BlImprimerPage({ params }: { params: Promise<{ id:
       )}
 
       <div className="mt-10 grid grid-cols-2 gap-8 text-[11px]">
-        {[`Pour ${ENTREPRISE.nom}`, "Réception client — nom, date et signature"].map((l) => (
+        {["Pour Lassanis Tunisie", "Réception client — nom, date et signature"].map((l) => (
           <div key={l}>
             <div className="font-semibold text-neutral-500">{l}</div>
             <div className="mt-1 h-16 rounded border border-dashed border-neutral-400" />

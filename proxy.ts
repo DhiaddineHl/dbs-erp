@@ -25,8 +25,22 @@ export const config = {
    *
    * Ce dernier est public par nécessité : on y arrive en scannant un QR depuis
    * un téléphone personnel, sans compte. Son contrôle d'accès est la clé
-   * opaque de l'URL, vérifiée dans la page elle-même. */
+   * opaque de l'URL, vérifiée dans la page elle-même.
+   *
+   * Les portails des clients (/portail/c/…) et des sous-traitants
+   * (/portail/s/…) aussi, pour la même raison (clé + PIN, voir
+   * lib/services/portail-acces.ts). « portail/ » et non « portail » : la page
+   * interne /portails (gestion des accès) reste, elle, derrière la connexion.
+   *
+   * Le manifeste aussi : le navigateur le télécharge SANS cookie, et une
+   * redirection vers /login empêcherait d'installer l'application.
+   *
+   * Module RH (ex-PilotRH) : l'espace salarié `/moi` et ses fichiers
+   * (`/rh-pub/…`) sont publics pour la même raison que le portail — l'accès
+   * tient au jeton de la carte et au code personnel. L'API `/rh/api/…` contrôle
+   * elle-même chaque appel (session PilotPro, carte + code, ou clé de l'agent
+   * d'usine, qui n'a pas de cookie et ne doit pas être redirigé). */
   matcher: [
-    "/((?!login|portail|api/auth|_next/static|_next/image|favicon.ico|.*\\.(?:png|jpg|jpeg|svg|ico|webp)$).*)",
+    "/((?!login|portail/|portail$|api/auth|api/me$|api/me/|moi$|rh-pub/|rh/api/|_next/static|_next/image|favicon.ico|manifest.webmanifest|.*\\.(?:png|jpg|jpeg|svg|ico|webp)$).*)",
   ],
 };
