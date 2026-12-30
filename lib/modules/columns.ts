@@ -44,6 +44,7 @@ export const FACONNIER_COLUMNS: Column[] = [
   { key: "contact", label: "Contact" },
   { key: "tel", label: "Téléphone" },
   { key: "prixFacon", label: "Prix façon réf." },
+  { key: "capaciteJour", label: "Capacité/jour" },
   { key: "cmd", label: "Commandes" },
   { key: "charge", label: "Charge" },
 ];

@@ -1,5 +1,5 @@
 import "server-only";
-import { and, desc, eq, gte, sql } from "drizzle-orm";
+import { and, desc, eq, gte, ne, sql } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { activityLog, user } from "@/lib/db/schema";
 import { getUser, userRole } from "@/lib/auth/server";
@@ -23,7 +23,12 @@ export type Action =
   /* Actes métier qu'on veut pouvoir isoler dans le journal : émettre une
    * facture engage l'entreprise, ranger une commande la retire des écrans. */
   | "facturation"
-  | "archivage";
+  | "archivage"
+  /* Usage de l'application, pour le rapport hebdomadaire d'amélioration :
+   * écran ouvert (au plus une ligne par personne et par écran toutes les
+   * 10 minutes) et module refusé au rôle. */
+  | "consultation"
+  | "acces_refuse";
 
 /** Enregistre une action. Ne lève jamais : un journal en panne ne doit pas
  * faire échouer l'opération métier qu'il observe. */
@@ -65,6 +70,25 @@ export async function journaliserPour(
   }
 }
 
+const DELAI_CONSULTATION = 10 * 60_000;
+const consultations = new Map<string, number>();
+
+/** Écran ouvert ou refusé. Appelé par la garde des pages, sans attendre : un
+ * écran qui se recharge (écran TV toutes les 20 s) ne remplit pas le journal. */
+export async function journaliserUsage(
+  auteur: { id?: string | null; name?: string | null; role?: string | null },
+  action: "consultation" | "acces_refuse",
+  module: string,
+) {
+  const cle = `${auteur.id ?? ""}|${action}|${module}`;
+  const maintenant = Date.now();
+  const avant = consultations.get(cle);
+  if (avant != null && maintenant - avant < DELAI_CONSULTATION) return;
+  if (consultations.size > 5000) consultations.clear();
+  consultations.set(cle, maintenant);
+  await journaliserPour(auteur, action, module);
+}
+
 /** Connexion / déconnexion : appelé depuis les hooks Better Auth, où seule
  * l'identifiant de session est disponible. */
 export async function journaliserSession(userId: string, action: "connexion" | "deconnexion") {
@@ -100,9 +124,12 @@ export type FiltreJournal = {
   limite?: number;
 };
 
+const HORS_CONSULTATION = ne(activityLog.action, "consultation" satisfies Action);
+
 export async function listActivite(f: FiltreJournal = {}): Promise<EntreeJournal[]> {
   const conditions = [];
-  if (f.action) conditions.push(eq(activityLog.action, f.action));
+  // Les écrans ouverts noieraient les vraies modifications : sur demande seulement.
+  conditions.push(f.action ? eq(activityLog.action, f.action) : HORS_CONSULTATION);
   if (f.role) conditions.push(eq(activityLog.role, f.role));
   if (f.jours && f.jours > 0) {
     conditions.push(gte(activityLog.ts, new Date(Date.now() - f.jours * 86_400_000)));
@@ -138,7 +165,7 @@ export async function statsActivite(jours = 30): Promise<StatsJournal> {
     db
       .select({ n: sql<number>`count(*)::int` })
       .from(activityLog)
-      .where(gte(activityLog.ts, depuis)),
+      .where(and(gte(activityLog.ts, depuis), HORS_CONSULTATION)),
     db
       .select({ action: activityLog.action, n: sql<number>`count(*)::int` })
       .from(activityLog)
@@ -148,7 +175,7 @@ export async function statsActivite(jours = 30): Promise<StatsJournal> {
     db
       .select({ nom: activityLog.userName, n: sql<number>`count(*)::int` })
       .from(activityLog)
-      .where(gte(activityLog.ts, depuis))
+      .where(and(gte(activityLog.ts, depuis), HORS_CONSULTATION))
       .groupBy(activityLog.userName)
       .orderBy(desc(sql`count(*)`))
       .limit(10),

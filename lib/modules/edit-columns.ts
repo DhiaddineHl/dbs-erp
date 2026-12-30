@@ -45,6 +45,7 @@ export const commandeEdit = (c: CmdChoices): EditColumn[] => [
   { key: "margeTotale", label: "Marge", kind: "money", readOnly: true, accent: "success", align: "right" },
   { key: "dateExport", label: "Export", kind: "date" },
   { key: "retard", label: "Retard", kind: "badge" },
+  { key: "dateProposee", label: "Nouvelle date", kind: "badge" },
   { key: "av", label: "Avancement", kind: "progress", readOnly: true },
   { key: "statut", label: "Statut", kind: "badge" },
   { key: "statutManuel", label: "Forcer", kind: "select", choices: STATUT_MANUEL_CHOICES },
@@ -56,6 +57,7 @@ export const FACONNIER_EDIT: EditColumn[] = [
   { key: "contact", label: "Contact" },
   { key: "tel", label: "Téléphone" },
   { key: "prixFacon", label: "Prix réf.", kind: "money", align: "right" },
+  { key: "capaciteJour", label: "Capacité/jour", kind: "number", align: "right" },
   { key: "cmd", label: "Cmd", kind: "number", readOnly: true, align: "right" },
   { key: "charge", label: "Charge", kind: "number", readOnly: true, align: "right" },
 ];

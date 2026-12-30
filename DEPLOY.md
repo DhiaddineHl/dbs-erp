@@ -25,6 +25,10 @@ App service → **Variables**:
 
 > Set these **before** deploying — they're needed at build and runtime.
 
+Optional: `ANTHROPIC_API_KEY` enables the AI features (hourly workshop analysis in GPAO, weekly
+improvement report in Alertes). Both are **off by default** and are switched on in the app; each call
+is billed to that key. The hourly analysis sends workers' names and output to Anthropic.
+
 ### 2b. Add object storage (photos and attachments)
 
 Uploaded files — QC photos, commande photos — are **not** stored in Postgres. The `fichier` table

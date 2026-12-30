@@ -37,6 +37,7 @@ const COLONNES: Colonne[] = [
   { cle: "margeTotale", titre: "Marge", droite: true, valeur: (c) => `${dec.format(c.margeUnitaire)} €` },
   { cle: "dateExport", titre: "Export", valeur: (c) => dateFr(c.dateExport) },
   { cle: "retard", titre: "Retard", droite: true, valeur: (c) => c.retard[1] },
+  { cle: "dateProposee", titre: "Nouvelle date", valeur: (c) => c.dateProposee[1] || "—" },
   { cle: "av", titre: "Avancement", droite: true, valeur: (c) => `${c.av} %` },
   { cle: "statut", titre: "Statut", valeur: (c) => c.statut[1] + (c.statutManuel ? " (forcé)" : "") },
 ];

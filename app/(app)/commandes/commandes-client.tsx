@@ -624,6 +624,18 @@ export function CommandesClient({
             <StatusBadge tone={c.retard[0]}>{c.retard[1]}</StatusBadge>
           </td>
         )}
+        {visible("dateProposee") && (
+          <td
+            className="px-3 py-1.5"
+            title="Date à annoncer : arrivée réelle du tissu + délai du plan de charge. « à fixer » : cette date est déjà passée."
+          >
+            {c.dateProposee[1] ? (
+              <StatusBadge tone={c.dateProposee[0]}>{c.dateProposee[1]}</StatusBadge>
+            ) : (
+              <span className="text-muted-foreground">—</span>
+            )}
+          </td>
+        )}
         {visible("av") && (
           <td className="px-3 py-1.5">
             <div className="flex items-center justify-end gap-1.5">
@@ -1013,6 +1025,7 @@ export function CommandesClient({
                   <th className="px-3 py-2 text-left">{planning ? "Réception / Export" : "Export"}</th>
                 )}
                 {visible("retard") && <th className="px-3 py-2 text-left">Retard</th>}
+                {visible("dateProposee") && <th className="px-3 py-2 text-left">Nouvelle date</th>}
                 {visible("av") && <th className="px-3 py-2 text-right">Avancement</th>}
                 {visible("statut") && <th className="px-3 py-2 text-left">Statut</th>}
                 <th className="w-40 px-2 py-2 text-right">Actions</th>

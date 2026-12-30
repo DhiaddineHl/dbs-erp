@@ -21,6 +21,7 @@ import {
   ouvRet,
   ouvRetPct,
 } from "./store";
+import { AnnonceurAtelier } from "./annonce-vocale";
 
 const tvCol = (r: number) => (r >= SEUIL_H ? "#2fd79a" : r >= SEUIL_B ? "#f5bd55" : "#ff6b6b");
 const tvRet = (p: number | null) => (p === null ? "#3a4a75" : p <= 2 ? "#2fd79a" : p <= SEUIL_RET ? "#f5bd55" : "#ff6b6b");
@@ -143,6 +144,8 @@ export function TvMode({
 
   return (
     <div className="gp-tv">
+      {/* Annonce vocale horaire, pour toutes les chaînes du jour. */}
+      <AnnonceurAtelier state={state} journees={rotation} />
       <div className="tv-top">
         <div>
           <div className="tv-title">

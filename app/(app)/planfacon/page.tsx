@@ -7,6 +7,8 @@ import { libelleMoisExport } from "@/lib/domain/aval";
 import { getPlanFaconnier } from "@/lib/services/aval";
 import { Kpi, Tuiles } from "../aval/ui";
 import { LigneFaconnier } from "./ligne-faconnier";
+import { getPlanCharge } from "@/lib/services/plan-charge";
+import { PlanChargeSections } from "./plan-charge";
 
 const nb = new Intl.NumberFormat("fr-FR");
 const eur = new Intl.NumberFormat("fr-FR", { maximumFractionDigits: 0 });
@@ -18,7 +20,7 @@ const eur = new Intl.NumberFormat("fr-FR", { maximumFractionDigits: 0 });
  * problème de capacité ; l'inverse, si. */
 export default async function PlanFaconPage() {
   await exigerModule("planfacon");
-  const { plans, mois } = await getPlanFaconnier();
+  const [{ plans, mois }, planCharge] = await Promise.all([getPlanFaconnier(), getPlanCharge()]);
 
   const totalRestant = plans.reduce((s, p) => s + p.total.restant, 0);
   const totalQte = plans.reduce((s, p) => s + p.total.qte, 0);
@@ -31,11 +33,13 @@ export default async function PlanFaconPage() {
         <PageHeader
           icon={CalendarRange}
           title="Plan façonnier"
-          description="Charge mensuelle par façonnier, d'après les dates d'export prévues"
+          description="Capacité, fin d'en-cours, nouvelles dates et charge mensuelle par atelier"
           actions={<BoutonImprimer label="Imprimer le plan" />}
         />
       </div>
       <style>{`@media print { .no-print { display: none !important } @page { margin: 12mm landscape } }`}</style>
+
+      <PlanChargeSections plan={planCharge} />
 
       <Tuiles>
         <Kpi label="Façonniers / chaînes" valeur={String(plans.length)} />

@@ -15,8 +15,12 @@ import * as ident from "@/lib/services/identite-ouvrieres";
 import { completerFiches } from "@/lib/services/identite-ouvrieres";
 import { normaliserParams, type ParamsUsine } from "@/lib/domain/cout-usine";
 import { PAQUET_MAX, TAILLE_PAQUET_DEFAUT } from "@/lib/domain/paquets-heure";
+import { CLE_ANNONCE, normaliserAnnonce } from "@/lib/domain/annonce-vocale";
+import { analyseHeure, type ResultatAnalyse } from "@/lib/services/analyse-ia";
+import { CLE_ECART_POSTE, CLE_SEUIL_EQUILIBRAGE, normaliserEcartPoste, normaliserSeuilEquilibrage } from "@/lib/domain/alertes-gpao";
 import type { journee as journeeTable } from "@/lib/db/schema";
 import type { JourneeOuvriere } from "@/lib/db/schema/gpao";
+import { HEURES_MAX, HEURES_MIN, lireHeures } from "@/lib/domain/heures-journee";
 
 /* Shared DB persistence for GPAO Production. Each mutation writes to Postgres
  * so journées/chaînes/modèles are visible to every user (no more localStorage).
@@ -99,6 +103,20 @@ export async function updateDay(id: number, patch: Record<string, unknown>) {
     if ("sortie" in patch) await g.synchroniserAvancementJournee(id);
     revalidatePath(PATH);
     return { ok: true as const };
+  } catch (e) {
+    return fail(e);
+  }
+}
+
+/** Corrige le nombre d'heures d'une journée déjà ouverte (samedi de 5 h…). */
+export async function changerHeuresDay(id: number, heures: string) {
+  try {
+    await assertModule(...MODULES);
+    const nbHeures = lireHeures(heures);
+    if (nbHeures === null) return { ok: false as const, error: `Nombre d'heures invalide (${HEURES_MIN} à ${HEURES_MAX}).` };
+    const res = await g.changerHeuresJournee(id, nbHeures);
+    revalidatePath(PATH);
+    return { ok: true as const, ...res };
   } catch (e) {
     return fail(e);
   }
@@ -306,6 +324,9 @@ export async function enregistrerReglages(r: {
   tvRotSec?: number;
   suiviPaquets?: boolean;
   taillePaquet?: number;
+  ecartPoste?: number;
+  seuilEquilibrage?: number;
+  annonce?: unknown;
 }) {
   try {
     await assertModule(...MODULES);
@@ -317,13 +338,35 @@ export async function enregistrerReglages(r: {
     if (r.seuilAlerte !== undefined) {
       await setSetting("gpao.seuilAlerte", Math.max(1, Math.min(200, Math.round(r.seuilAlerte))));
     }
+    // Alertes d'équilibrage de chaîne (écran Alertes, pastille du menu, panneau ⚖️).
+    if (r.ecartPoste !== undefined) await setSetting(CLE_ECART_POSTE, normaliserEcartPoste(r.ecartPoste));
+    if (r.seuilEquilibrage !== undefined) await setSetting(CLE_SEUIL_EQUILIBRAGE, normaliserSeuilEquilibrage(r.seuilEquilibrage));
+    // Annonce vocale horaire de l'écran d'atelier.
+    if (r.annonce !== undefined) await setSetting(CLE_ANNONCE, normaliserAnnonce(r.annonce));
     if (r.tvRotSec !== undefined) {
       await setSetting("gpao.tvRotSec", Math.max(3, Math.min(300, Math.round(r.tvRotSec))));
     }
     revalidatePath(PATH);
+    revalidatePath("/alertes");
     return { ok: true as const };
   } catch (e) {
     return fail(e);
+  }
+}
+
+/* ─────────── analyse IA horaire ─────────── */
+
+/** Point d'atelier de l'heure par Claude Opus 5.5 (lu par l'écran TV).
+ * `forcer` = bouton de test : refait l'appel même sans nouvelle heure saisie. */
+export async function analyseIAHeure(date: string, forcer = false): Promise<ResultatAnalyse> {
+  try {
+    await assertModule(...MODULES);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return { ok: false, raison: "erreur", detail: "date invalide" };
+    const r = await analyseHeure(date, forcer);
+    if (r.ok && r.nouvelle) revalidatePath("/alertes");
+    return r;
+  } catch (e) {
+    return { ok: false, raison: "erreur", detail: e instanceof Error ? e.message : "erreur" };
   }
 }
 

@@ -1,10 +1,11 @@
 import "server-only";
-import { and, asc, eq, inArray, isNull, sql } from "drizzle-orm";
+import { and, asc, eq, gte, inArray, isNull, sql } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { chaine, client, commande, faconnier, journee, modele, ouvriere } from "@/lib/db/schema";
 import type { JourneeOuvriere } from "@/lib/db/schema/gpao";
 import * as biz from "@/lib/domain/commande";
 import { recalculerProduitGroupe } from "@/lib/services/avancement";
+import * as hj from "@/lib/domain/heures-journee";
 
 /* Reads return shapes aligned with app/(app)/gpao_prod/store.ts so the future
  * UI wiring is a near drop-in for the localStorage store. */
@@ -84,6 +85,12 @@ export async function getChaines() {
 
 export async function getJournees() {
   return db.select().from(journee).orderBy(journee.date);
+}
+
+/** Journées à partir d'une date (AAAA-MM-JJ) : pour ce qui se calcule à chaque
+ * page (pastille du menu), sans relire tout l'historique. */
+export async function getJourneesDepuis(date: string) {
+  return db.select().from(journee).where(gte(journee.date, date)).orderBy(journee.date);
 }
 
 /* ─────────── Simulation : pièces produites & CA depuis les journées GPAO ───
@@ -447,6 +454,23 @@ export async function insertJournee(input: typeof journee.$inferInsert) {
 
 export async function updateJournee(id: number, patch: Partial<typeof journee.$inferInsert>) {
   await db.update(journee).set(patch).where(eq(journee.id, id));
+}
+
+/** Corrige les heures d'une journée déjà ouverte (ex. un samedi de 5 h ouvert
+ * à 8,25 h). Seuls `nbHeures` et `cols` changent : les saisies restent telles
+ * quelles, et l'objectif du jour comme le rendement se recalculent à partir de
+ * `nbHeures`. Une colonne qui porte une saisie n'est jamais retirée. Lu et
+ * écrit dans une même transaction, verrou sur la ligne : une saisie de la
+ * tablette arrivée entre-temps est prise en compte. */
+export async function changerHeuresJournee(id: number, nbHeures: number) {
+  return db.transaction(async (tx) => {
+    const [j] = await tx.select().from(journee).where(eq(journee.id, id)).for("update");
+    if (!j) throw new Error("Journée introuvable.");
+    if (j.cloture) throw new Error("Journée clôturée : réouvrez-la pour changer ses heures.");
+    const cols = hj.colonnesPourHeures(nbHeures, j as unknown as hj.SaisiesJournee);
+    await tx.update(journee).set({ nbHeures, cols }).where(eq(journee.id, id));
+    return { nbHeures, cols };
+  });
 }
 
 export async function deleteJournee(id: number) {

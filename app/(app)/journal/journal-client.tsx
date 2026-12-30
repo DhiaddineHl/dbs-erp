@@ -26,6 +26,8 @@ const TONS: Record<string, Tone> = {
   export: "purple",
   facturation: "success",
   archivage: "neutral",
+  consultation: "neutral",
+  acces_refuse: "danger",
 };
 
 const LIBELLES: Record<string, string> = {
@@ -40,6 +42,8 @@ const LIBELLES: Record<string, string> = {
   export: "Export",
   facturation: "Facturation",
   archivage: "Archivage",
+  consultation: "Écran ouvert",
+  acces_refuse: "Accès refusé",
 };
 
 const horodatage = (iso: string) =>
@@ -127,7 +131,7 @@ export function JournalClient({
                 onChange={(e) => naviguer("action", e.target.value)}
                 className="h-8 rounded-md border border-input bg-card px-2 text-xs"
               >
-                <option value="">Toutes les actions</option>
+                <option value="">Toutes (hors écrans ouverts)</option>
                 {Object.entries(LIBELLES).map(([k, l]) => (
                   <option key={k} value={k}>
                     {l}

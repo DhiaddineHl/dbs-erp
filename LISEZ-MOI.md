@@ -1,4 +1,250 @@
 # PilotPro — PROJET COMPLET avec toutes les modifications (à jour)
+Généré le 26/12/2026 — basé sur le ZIP cumulé du 21/12/2026 (3e envoi) :
+tout ce qui suit plus bas est toujours inclus.
+
+CE ZIP CONTIENT LE PROJET ENTIER (dossier dbs-erp-main) : il remplace tout.
+package-lock.json COMPRIS. Les ZIP précédents sont inutiles.
+
+AUCUNE MIGRATION NOUVELLE : la base reste à 0054, aucun champ ajouté.
+
+ADAPTATIONS À L'INTÉGRATION (30/12/2026) :
+   - données de démo toujours exclues du démarrage (npm run db:seed:demo) ;
+   - rapport hebdomadaire IA DÉSACTIVÉ par défaut (case dans Alertes) ;
+   - aucun nom de client ni d'atelier dans ce que lit ce rapport ;
+   - « Nouvelle date » déjà passée → « à fixer » ; colonne ajoutée pour de
+     vrai dans Commandes (écran, choix des colonnes, impression) ;
+   - Journal : écrans ouverts masqués, sauf filtre « Écran ouvert » ;
+   - pastille GPAO du menu : ne lit que les journées récentes.
+
+═══════════════════════════════════════════════════════════════
+NOUVEAU (26/12) — Heures d'une journée modifiables après ouverture
+═══════════════════════════════════════════════════════════════
+Avant : les heures d'une journée de production se fixaient à sa création
+(ex. 8,25 h) et ne se changeaient plus. Un samedi de 5 h ouvert à 8,25 h
+gardait un objectif du jour et un rendement faux.
+
+Maintenant : dans l'en-tête de la journée, « Effectif / Heures ✎ », le
+nombre d'heures est une case modifiable (ex. 5, 8, 8,25, 8,5).
+   - tapez la valeur puis Entrée (ou cliquez ailleurs) ;
+   - l'objectif du jour (Obj/H × heures) et le rendement se recalculent ;
+   - les saisies des ouvrières et la sortie de chaîne ne bougent pas ;
+   - les colonnes horaires suivent l'arrondi supérieur des heures (5 h → H1
+     à H5), mais une colonne qui porte déjà une saisie n'est JAMAIS retirée ;
+   - journée clôturée : case grisée, réouvrez-la d'abord ;
+   - valeurs acceptées : de 0,5 à 16 heures.
+Fichiers : lib/domain/heures-journee.ts (+ tests), lib/services/gpao.ts
+(changerHeuresJournee), app/(app)/gpao_prod/actions.ts (changerHeuresDay),
+app/(app)/gpao_prod/gpao-app.tsx (case dans l'en-tête).
+Vérifié : TypeScript sans erreur, 488 tests sur 488 passent.
+
+═══════════════════════════════════════════════════════════════
+NOUVEAU (21/12, 3e envoi) — Analyse IA horaire (Claude Opus 5.5)
+═══════════════════════════════════════════════════════════════
+Case « 🤖 Analyse IA » dans le panneau 🔊 de la journée (désactivée par
+défaut). Quand elle est cochée, à la minute réglée de chaque heure, l'écran
+TV demande au serveur PilotPro une analyse à Claude Opus 5.5 :
+   - données envoyées : pour chaque chaîne du jour, le modèle, sa gamme
+     (postes dans l'ordre de la chaîne, SAM, objectif/h, ouvrière), la
+     production de la dernière heure et du jour, les ouvrières sous le
+     seuil, et les repères d'équilibrage de PilotPro ;
+   - l'IA rend : le point en derja tunisienne (lu et affiché à l'écran),
+     un résumé en français pour la direction, les goulots ;
+   - chaque point est gardé : écran ALERTES, « Points d'atelier » ;
+   - nouvel appel seulement quand une nouvelle heure a été saisie ;
+   - consignes + gammes mises en cache une heure (coût réduit) ;
+   - secours : sans clé, ou si l'IA ne répond pas, les phrases fixes.
+
+VARIABLE À CRÉER SUR RAILWAY (service PilotPro → Variables) :
+   ANTHROPIC_API_KEY = votre clé API Anthropic (console.anthropic.com)
+La clé n'est lue que là : jamais dans le code ni dans la base.
+
+Nouvelle dépendance : @anthropic-ai/sdk 1.23.0 (SDK officiel), ajoutée à
+package.json ET package-lock.json (Railway l'installe tout seul).
+
+═══════════════════════════════════════════════════════════════
+NOUVEAU (21/12, 3e envoi) — Rapport hebdomadaire d'amélioration
+═══════════════════════════════════════════════════════════════
+Pour TOUT PilotPro (commandes, préparation, magasins, coupe, GPAO, qualité,
+façonniers, facturation, finances, personnel, cockpit…).
+   - Journal d'usage : en plus des créations / modifications / suppressions
+     déjà notées, PilotPro note les écrans ouverts (au plus une ligne par
+     personne et par écran toutes les 10 min) et les accès refusés.
+     Même table qu'avant (activity_log) : pas de migration.
+   - Chaque lundi, à la première ouverture de PilotPro, Claude Opus 5.5 lit
+     la semaine écoulée REGROUPÉE PAR RÔLE (aucun nom n'est envoyé), les
+     anomalies de l'écran Alertes et la tenue des journées GPAO, puis rédige
+     en français : synthèse, jusqu'à 8 améliorations (constat, proposition,
+     gain, priorité, effort), ce qu'il faudrait mesurer en plus.
+   - Où : écran ALERTES, section « 🧭 Rapport d'amélioration » (visible par
+     l'administrateur). Boutons « Générer maintenant » et « Semaine en
+     cours », case « Rapport automatique du lundi ».
+   - Rien n'est changé automatiquement dans PilotPro.
+   - Coût estimé : environ 0,50 $ par rapport (≈ 2 $ par mois).
+   - Le premier rapport sera maigre : les écrans ouverts ne sont notés
+     qu'à partir de la mise en ligne.
+
+═══════════════════════════════════════════════════════════════
+NOUVEAU (21/12, 2e envoi) — Annonce vocale horaire à l'atelier
+═══════════════════════════════════════════════════════════════
+L'écran d'atelier (bouton TV de la journée, ou /gpao_prod/tv/…) annonce
+chaque heure, par les haut-parleurs du PC où il est ouvert, les ouvrières
+dont le rendement de la DERNIÈRE HEURE SAISIE est sous le seuil.
+Rien ne passe par le serveur : c'est la voix du navigateur.
+
+Réglages : panneau « 🔊 Annonce vocale à l'atelier » en bas de la journée.
+   - Marche / arrêt : DÉSACTIVÉE par défaut.
+   - Seuil : 70 % par défaut (indépendant du seuil d'alerte de 65 %).
+   - Minute de l'annonce : :05 de chaque heure par défaut.
+   - Phrases modifiables, en derja tunisienne par défaut :
+       « نقطة على الإنتاج متاع الساعة. »
+       « الشّاين {chaine}، الساعة {heure}. »
+       « {nom}، الهدف {objectif} قطعة في الساعة. »
+       « يعطيكم الصحة. »
+     {objectif} = pièces par heure du poste (3600 ÷ SAM).
+   - Bouton « ▶ Tester l'annonce » (lit ce qui serait dit maintenant).
+
+À savoir :
+   - Le navigateur n'autorise le son qu'après un clic : sur l'écran TV,
+     cliquez « Activer le son » (en bas à gauche) une fois après l'ouverture.
+   - Voix : ar-TN si le PC en a une, sinon la meilleure voix arabe
+     installée. Le tunisien est prononcé de façon APPROXIMATIVE, et les noms
+     écrits en lettres latines peuvent être mal lus : testez sur le PC.
+   - Une heure n'est annoncée qu'une fois ; seule la journée d'aujourd'hui
+     parle ; personne sous le seuil = l'écran ne dit rien.
+   - Réglage gardé dans app_setting (gpao.annonceVocale) : pas de migration.
+
+═══════════════════════════════════════════════════════════════
+NOUVEAU (21/12) — GPAO : alertes rendement faible et équilibrage
+═══════════════════════════════════════════════════════════════
+On regarde la DERNIÈRE journée de chaque chaîne, si elle date de moins de
+3 jours (une journée ancienne n'alerte plus).
+
+1. Rendement faible d'une ouvrière
+   Sous le seuil d'alerte de l'atelier (65 % par défaut, le réglage déjà
+   existant en bas de la journée GPAO, le même qu'à la TV et sur le QR).
+   - Écran ALERTES : une ligne par chaîne avec les noms et les rendements.
+   - « Rendement faible répété » (critique) : sous le seuil au moins 3 fois
+     sur ses 5 dernières journées → une ligne par ouvrière (poste à revoir).
+     L'identité suit la règle unique (registre du personnel, fusions).
+
+2. Chaîne déséquilibrée
+   Débit (pièces/h) de chaque poste comparé à la MOYENNE des postes :
+   - poste à plus de 25 % SOUS la moyenne = goulot (il freine la chaîne) ;
+   - poste à plus de 25 % AU-DESSUS = il attend du travail ;
+   - indice d'équilibrage sous 75 %.
+   Les deux seuils (25 % et 75 %) se règlent en bas du panneau ⚖️
+   Équilibrage de la journée GPAO ; ils valent pour toutes les chaînes et
+   pour l'écran Alertes.
+
+3. Où l'alerte se voit
+   - Écran ALERTES (bouton « Traiter » → GPAO Production).
+   - Pastille rouge sur « GPAO Production » dans le menu : nombre
+     d'ouvrières sous le seuil + chaînes déséquilibrées.
+   - Journée GPAO : bandeau en haut « ⚖️ Chaîne déséquilibrée », encadré
+     orange dans le panneau Équilibrage, postes marqués ⚠.
+   - Liste des journées : badge « ⚖️ Déséquilibre » sur la carte.
+   Les chaînes sont désignées par leur nom, le modèle et le client.
+
+Vérifié le 21/12 (3e envoi) : `npm ci` + `tsc --noEmit` OK · `eslint` 0 erreur
+(1 avertissement ancien) · `npm test` 481/481 · `next build` OK.
+NON TESTÉ : l'appel réel à Claude (pas de clé ici) et les écrans dans un
+navigateur avec une vraie base.
+
+(2e envoi : tests du calcul 471/472 (le seul échec demande les
+dépendances installées, sans rapport). `tsc`, `eslint` et `next build`
+n'ont PAS été relancés (dépendances non installées ici) : à faire avant la
+mise en ligne avec `npm ci && npx tsc --noEmit && npm run build`.)
+
+Fichiers touchés : lib/domain/annonce-vocale.ts (+ test), app/(app)/gpao_prod/
+annonce-vocale.tsx, tv-mode.tsx, tv/[id]/page.tsx (2e envoi) ;
+lib/domain/alertes-gpao.ts (+ test), lib/services/
+alertes-gpao.ts (nouveaux) ; lib/services/dashboard.ts, lib/services/
+compteurs-menu.ts, app/(app)/alertes/page.tsx, app/(app)/gpao_prod/
+(store.ts, page.tsx, actions.ts, gpao-app.tsx, equilibrage-panel.tsx).
+
+═══════════════════════════════════════════════════════════════
+VERSION PRÉCÉDENTE (17/12)
+═══════════════════════════════════════════════════════════════
+# PilotPro — PROJET COMPLET avec toutes les modifications (à jour)
+Généré le 17/12/2026 — basé sur le ZIP cumulé du 20/11/2026 (5e envoi), dernière
+version de votre tâche « Continuation of previous work ».
+
+CE ZIP CONTIENT LE PROJET ENTIER (dossier dbs-erp-main) : il remplace tout.
+package-lock.json COMPRIS. Les ZIP précédents sont inutiles.
+
+Vérifié le 17/12 : `tsc` OK · `eslint` OK · `npm test` 460/460 · `next build` OK.
+AUCUNE MIGRATION NOUVELLE : la base reste à 0054, aucun champ ajouté.
+Les réglages (capacités, délai, jours fériés) sont gardés dans la table des
+paramètres de l'application (app_setting), déjà existante.
+
+═══════════════════════════════════════════════════════════════
+NOUVEAU (17/12) — Plan de charge : capacités, nouvelles dates, propositions
+═══════════════════════════════════════════════════════════════
+Tout est sur l'écran PLAN FAÇONNIER (en haut de la page), plus 3 ajouts
+ailleurs. Les commandes y sont désignées par MODÈLE et CLIENT, jamais par
+numéro d'OF.
+
+1. Nouvelle date de livraison automatique
+   Pour chaque commande en retard : arrivée réelle du tissu + 6 semaines,
+   reportée au jour ouvré suivant si elle tombe un week-end ou un jour férié.
+   Visible dans Plan façonnier et dans une nouvelle colonne « Nouvelle date »
+   de l'écran Commandes (à côté de « Retard »).
+
+2. Capacité et fin de charge par atelier
+   150 pièces/jour par façonnier (par défaut), 220 pour DBS (2 chaînes).
+   Pour chaque atelier : reste à produire et date « libre le ».
+   Les commandes en retard passent en premier, puis par date d'export.
+   Jours ouvrés : lundi au vendredi (case « Samedi travaillé » dans les réglages).
+
+3. Commandes sans atelier : proposition
+   L'atelier qui peut finir le plus tôt est proposé, avec début et fin.
+   Vous pouvez choisir un autre atelier dans la liste. RIEN n'est affecté
+   sans votre clic sur « Affecter » (l'affectation est notée au journal).
+   Une commande qui a déjà un atelier ne peut pas être déplacée d'ici.
+
+4. En-cours DBS par client et par modèle, avec la date de fin estimée.
+
+5. Fiche façonnier : la spécialité existait déjà ; nouvelle colonne
+   « Capacité/jour » dans l'écran Façonniers (modifiable aussi dans Plan
+   façonnier). Vide = 150 par défaut ; 0 = l'atelier n'est jamais proposé.
+
+6. Alerte « Avancement non saisi » : commande lancée chez un sous-traitant,
+   aucune production saisie depuis 3 jours.
+
+7. Alerte « Tissu dormant » : rouleaux sortis chez un façonnier qui n'a plus
+   de commande en cours, depuis plus de 7 jours (cas STE EFC).
+
+8. Alerte « Pièces produites non reçues » : production déclarée par le
+   façonnier supérieure aux pièces reçues (cas KMZ). Critique quand la
+   production est terminée.
+
+Les alertes 6, 7 et 8 sont dans l'écran ALERTES et dans « Points à vérifier »
+du Plan façonnier.
+
+RÉGLAGES (bouton « Réglages du calcul » dans Plan façonnier) : délai en
+semaines, capacité par défaut, capacité DBS, samedi travaillé, jours fériés,
+seuils des alertes.
+⚠ Jours fériés déjà saisis pour 2027 : 1er janv., 20 mars, 9 avril, 1er mai,
+25 juillet, 13 août, 15 octobre, 17 décembre. AJOUTEZ À LA MAIN les fêtes
+religieuses (Aïd el-Fitr, Aïd el-Adha, Ras el Am el Hijri, Mouled), dont la
+date change chaque année.
+
+Autre changement : dans l'écran Alertes et dans le détail du Plan façonnier,
+le numéro d'OF est remplacé par le modèle et le client.
+
+Fichiers nouveaux : lib/domain/plan-charge.ts (+ tests), lib/services/plan-charge.ts,
+lib/services/plan-charge-reglages.ts, lib/actions/plan-charge.ts,
+app/(app)/planfacon/plan-charge.tsx, app/(app)/planfacon/plan-charge-client.tsx.
+Fichiers modifiés : app/(app)/planfacon/page.tsx, ligne-faconnier.tsx,
+app/(app)/alertes/page.tsx, lib/services/dashboard.ts, lib/services/commandes.ts,
+lib/actions/commandes.ts, lib/modules/columns.ts, lib/modules/edit-columns.ts.
+
+Déploiement : comme d'habitude (remplacer le projet, pousser sur Railway).
+
+═══════════════════════════════════════════════════════════════
+HISTORIQUE — note de la livraison précédente (20/11)
+═══════════════════════════════════════════════════════════════
+# PilotPro — PROJET COMPLET avec toutes les modifications (à jour)
 Généré le 20/11/2026 — basé sur le ZIP « dbs-erp-pilot-pro » que vous m'avez envoyé le 15/11.
 
 CE ZIP CONTIENT LE PROJET ENTIER (dossier dbs-erp-main), pas seulement les

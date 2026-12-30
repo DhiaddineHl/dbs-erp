@@ -15,9 +15,12 @@ import { listPreparation } from "@/lib/services/preparation";
 import { getFactures } from "@/lib/services/facturation";
 import { getChaines, getJournees, getModeles } from "@/lib/services/gpao";
 import { listActionsRegistre } from "@/lib/services/qc";
+import { getPlanCharge } from "@/lib/services/plan-charge";
 import { listLots } from "@/lib/services/tissu";
 import { reliquatsTissu } from "@/lib/services/matiere-tissu";
 import { relances as relancesFournitures } from "@/lib/services/fournitures";
+import { getAlertesGpao } from "@/lib/services/alertes-gpao";
+import type { AlerteChaine, ReglagesAlertesGpao } from "@/lib/domain/alertes-gpao";
 import { enRetard } from "@/lib/domain/actions-qualite";
 import type { Tone } from "@/components/shared/status-badge";
 
@@ -174,13 +177,23 @@ function commandesSansModeleGpao(
 }
 
 /* ─────────── Computed alertes (replaces the static seeded rows) ─────────── */
+/** Titre = « Type — commande, chaîne ou personne ». Le rapport hebdomadaire
+ * n'envoie à l'IA que ce qui précède le « — » : jamais de nom avant (testé). */
 export type AlertItem = {
   iconName: string;
   tone: Tone;
   title: string;
   detail: string;
   level: [Tone, string];
+  /** Écran où traiter l'alerte (bouton « Traiter »). */
+  href?: string;
 };
+
+/** Une commande se désigne par son modèle et son client, jamais par son
+ * numéro d'OF (demande de la direction, déc. 2026). */
+const frDate = (d: string) => (d ? d.split("-").reverse().join("/") : "—");
+const nomCmd = (x: { modele?: string | null; client?: string | null; of?: string | null }) =>
+  [x.modele, x.client].filter(Boolean).join(" · ") || "commande sans modèle";
 
 export type AlertesData = { alerts: AlertItem[]; total: number; critiques: number; avertissements: number };
 
@@ -205,7 +218,7 @@ export async function getAlertes(): Promise<AlertesData> {
       alerts.push({
         iconName: "TriangleAlert",
         tone: "danger",
-        title: `Retard livraison — ${c.of}`,
+        title: `Retard livraison — ${nomCmd(c)}`,
         detail: `${c.client} · ${c.modele} · ${c.retard[1]}`,
         level: ["danger", "Critique"],
       });
@@ -222,7 +235,7 @@ export async function getAlertes(): Promise<AlertesData> {
       alerts.push({
         iconName: "Layers",
         tone: "danger",
-        title: `Tissu refusé — ${r.of}`,
+        title: `Tissu refusé — ${nomCmd(r)}`,
         detail: `${r.modele} · ${r.couleur || r.client}`,
         level: ["danger", "Critique"],
       });
@@ -230,7 +243,7 @@ export async function getAlertes(): Promise<AlertesData> {
       alerts.push({
         iconName: "Layers",
         tone: "warning",
-        title: `Tissu — ${r.of}`,
+        title: `Tissu — ${nomCmd(r)}`,
         detail: `${r.modele} · ${tissu.etat.label}`,
         level: ["warning", "À vérifier"],
       });
@@ -239,7 +252,7 @@ export async function getAlertes(): Promise<AlertesData> {
       alerts.push({
         iconName: "Clock",
         tone: "danger",
-        title: `Réception tissu en retard — ${r.of}`,
+        title: `Réception tissu en retard — ${nomCmd(r)}`,
         detail: `${r.modele} · prévue le ${r.receptTissu}, ${Math.abs(r.joursRetardReception)} j de retard`,
         level: ["danger", "Critique"],
       });
@@ -248,7 +261,7 @@ export async function getAlertes(): Promise<AlertesData> {
       alerts.push({
         iconName: "AlertCircle",
         tone: "danger",
-        title: `Métrage insuffisant — ${r.of}`,
+        title: `Métrage insuffisant — ${nomCmd(r)}`,
         detail: `${r.modele} · manque ${Math.abs(r.ecartTissu).toFixed(1)} m sur ${r.besoinTissu.toFixed(1)} m`,
         level: ["danger", "Critique"],
       });
@@ -261,15 +274,15 @@ export async function getAlertes(): Promise<AlertesData> {
       alerts.push({
         iconName: "Boxes",
         tone: "danger",
-        title: `Relancer ${relance.client} — fournitures ${r.of}`,
-        detail: `${relance.manques.length} référence(s) manquante(s) · export ${relance.joursRestants != null && relance.joursRestants < 0 ? `dépassé de ${-relance.joursRestants} j` : `dans ${relance.joursRestants} j`}`,
+        title: `Fournitures à relancer — ${nomCmd(r)}`,
+        detail: `Relancer ${relance.client} · ${relance.manques.length} référence(s) manquante(s) · export ${relance.joursRestants != null && relance.joursRestants < 0 ? `dépassé de ${-relance.joursRestants} j` : `dans ${relance.joursRestants} j`}`,
         level: ["danger", "Relance"],
       });
     } else if (four.etat.kind !== "ok") {
       alerts.push({
         iconName: "Boxes",
         tone: "warning",
-        title: `Fournitures — ${r.of}`,
+        title: `Fournitures — ${nomCmd(r)}`,
         detail: `${r.modele} · ${four.etat.label}`,
         level: ["warning", "À vérifier"],
       });
@@ -281,8 +294,8 @@ export async function getAlertes(): Promise<AlertesData> {
         iconName: "PencilRuler",
         tone: "warning",
         title: derniere
-          ? `TDS${derniere.n} ${derniere.verdict === "refus" ? "refusée" : "en attente client"} — ${r.of}`
-          : `Tête de série à lancer — ${r.of}`,
+          ? `TDS${derniere.n} ${derniere.verdict === "refus" ? "refusée" : "en attente client"} — ${nomCmd(r)}`
+          : `Tête de série à lancer — ${nomCmd(r)}`,
         detail: `${r.modele} · ${r.client}`,
         level: ["warning", derniere?.verdict === "refus" ? "À relancer" : "À suivre"],
       });
@@ -296,7 +309,7 @@ export async function getAlertes(): Promise<AlertesData> {
       alerts.push({
         iconName: "TriangleAlert",
         tone: "danger",
-        title: `Lancée par dérogation — ${r.of}`,
+        title: `Lancée par dérogation — ${nomCmd(r)}`,
         detail: `${r.modele} · ${r.lancement.derogationManques.join(" · ") || r.lancement.derogationMotif}`,
         level: ["danger", "Conformité"],
       });
@@ -308,7 +321,7 @@ export async function getAlertes(): Promise<AlertesData> {
       alerts.push({
         iconName: "Clock",
         tone: "warning",
-        title: `Commande non assignée — ${c.of}`,
+        title: `Commande non assignée — ${nomCmd(c)}`,
         detail: `${c.client} · ${c.modele}`,
         level: ["warning", "À planifier"],
       });
@@ -317,7 +330,7 @@ export async function getAlertes(): Promise<AlertesData> {
       alerts.push({
         iconName: "Euro",
         tone: "danger",
-        title: `Marge négative — ${c.of}`,
+        title: `Marge négative — ${nomCmd(c)}`,
         detail: `${c.client} · ${c.modele} · ${c.margeUnitaire.toFixed(2)} €/pcs`,
         level: ["danger", "Critique"],
       });
@@ -325,7 +338,7 @@ export async function getAlertes(): Promise<AlertesData> {
       alerts.push({
         iconName: "Euro",
         tone: "warning",
-        title: `Marge faible — ${c.of}`,
+        title: `Marge faible — ${nomCmd(c)}`,
         detail: `${c.client} · ${Math.round(c.margePct)}% du CA`,
         level: ["warning", "Surveiller"],
       });
@@ -361,7 +374,7 @@ export async function getAlertes(): Promise<AlertesData> {
     alerts.push({
       iconName: "ShieldCheck",
       tone: a.priorite === "haute" ? "danger" : "warning",
-      title: `Action qualité en retard${a.of ? ` — ${a.of}` : ""}`,
+      title: `Action qualité en retard${a.modele ? ` — ${nomCmd(a)}` : ""}`,
       detail: `${a.action || a.defaut || "Action sans libellé"} · ${a.responsable || "sans responsable"} · échéance ${a.echeance.split("-").reverse().join("/")}`,
       level: a.priorite === "haute" ? ["danger", "Critique"] : ["warning", "Qualité"],
     });
@@ -375,7 +388,7 @@ export async function getAlertes(): Promise<AlertesData> {
     alerts.push({
       iconName: "Factory",
       tone: "warning",
-      title: `Production non reliée — ${c.of}`,
+      title: `Production non reliée — ${nomCmd(c)}`,
       detail: `${c.modele} · ${c.chaine} : aucun modèle GPAO relié à cette commande, la production saisie ne remonte pas dans l'avancement`,
       level: ["warning", "GPAO"],
     });
@@ -390,7 +403,7 @@ export async function getAlertes(): Promise<AlertesData> {
       alerts.push({
         iconName: "Truck",
         tone: "warning",
-        title: `Lot complet à expédier — ${m.of}`,
+        title: `Lot complet à expédier — ${nomCmd(m)}`,
         detail: `${m.client} · ${m.modele} · ${m.stockQte} pcs au magasin`,
         level: ["warning", "À expédier"],
       });
@@ -399,11 +412,57 @@ export async function getAlertes(): Promise<AlertesData> {
       alerts.push({
         iconName: "AlertCircle",
         tone: "warning",
-        title: `Non conformes façonnier sans décision — ${m.of}`,
+        title: `Non conformes façonnier sans décision — ${nomCmd(m)}`,
         detail: `${m.modele} · ${m.ncAttente} pcs à retoucher ou mettre au rebut`,
         level: ["warning", "Magasin"],
       });
     }
+  }
+
+  /* Plan de charge : avancement jamais saisi, tissu resté chez un façonnier
+   * sans commande, pièces déclarées produites mais pas reçues. Une erreur ici
+   * ne doit pas priver le bureau des autres alertes. */
+  try {
+    const plan = await getPlanCharge();
+    for (const x of plan.avancementNonSaisi) {
+      alerts.push({
+        iconName: "Clock",
+        tone: "warning",
+        title: `Avancement non saisi — ${nomCmd(x)}`,
+        detail: `${x.atelier || "atelier non renseigné"} · lancée le ${frDate(x.lanceeLe)}, aucune production saisie depuis ${x.jours} j`,
+        level: ["warning", "Avancement"],
+      });
+    }
+    for (const t of plan.tissuDormant) {
+      alerts.push({
+        iconName: "Layers",
+        tone: "warning",
+        title: `Tissu dormant — ${t.atelier}`,
+        detail: `${t.rouleaux} rouleau${t.rouleaux > 1 ? "x" : ""} · ${Math.round(t.metrage)} ${t.unite} sortis depuis ${t.jours} j, sans commande en cours chez ce façonnier`,
+        level: ["warning", "Tissu"],
+      });
+    }
+    for (const e of plan.ecartsRecus) {
+      alerts.push({
+        iconName: "PackageSearch",
+        tone: e.complet ? "danger" : "warning",
+        title: `Pièces produites non reçues — ${nomCmd(e)}`,
+        detail: `${e.atelier || "façonnier"} · ${e.produit} pcs déclarées produites, ${e.recu} reçues : ${e.ecart} pcs à récupérer`,
+        level: e.complet ? ["danger", "Critique"] : ["warning", "Réception"],
+      });
+    }
+  } catch (err) {
+    console.error("[alertes] plan de charge", err);
+  }
+
+  /* GPAO : ouvrières sous le seuil de rendement et chaînes déséquilibrées,
+   * sur la dernière journée de chaque chaîne. Une erreur ici ne doit pas
+   * priver le bureau des autres alertes. */
+  try {
+    const { chaines, reglages } = await getAlertesGpao();
+    alerts.push(...alertesAtelierEnItems(chaines, reglages));
+  } catch (err) {
+    console.error("[alertes] GPAO", err);
   }
 
   // Critiques first, then warnings.
@@ -411,6 +470,65 @@ export async function getAlertes(): Promise<AlertesData> {
 
   const critiques = alerts.filter((a) => a.level[0] === "danger").length;
   return { alerts, total: alerts.length, critiques, avertissements: alerts.length - critiques };
+}
+
+/* ─────────── Alertes atelier (GPAO) ─────────── */
+
+const fmtPct = (n: number) => `${n > 0 ? "+" : ""}${n} %`;
+
+/** Traduit l'analyse atelier en lignes de l'écran Alertes. Une chaîne se
+ * désigne par son nom, le modèle et le client qu'elle produit ce jour-là. */
+export function alertesAtelierEnItems(chaines: AlerteChaine[], r: ReglagesAlertesGpao): AlertItem[] {
+  const out: AlertItem[] = [];
+  for (const c of chaines) {
+    const ou = [c.chaine, c.modele, c.client].filter(Boolean).join(" · ");
+    const le = frDate(c.date);
+
+    // Rendement faible répété : une ligne par personne, c'est un poste à revoir.
+    for (const f of c.faibles.filter((x) => x.repetee)) {
+      out.push({
+        iconName: "Gauge",
+        tone: "danger",
+        title: `Rendement faible répété — ${f.nom}`,
+        detail: `${ou} · ${f.poste || "poste non renseigné"} · ${f.rendement} % le ${le}, sous ${r.seuilRendement} % ${f.recurrence!.sous} jours sur ${f.recurrence!.sur}`,
+        level: ["danger", "À revoir"],
+        href: "/gpao_prod",
+      });
+    }
+    // Les autres : un mauvais jour, regroupés par chaîne.
+    const ponctuels = c.faibles.filter((x) => !x.repetee);
+    if (ponctuels.length) {
+      const noms = ponctuels.slice(0, 6).map((f) => `${f.nom} ${f.rendement} %${f.poste ? ` (${f.poste})` : ""}`);
+      if (ponctuels.length > 6) noms.push(`+${ponctuels.length - 6} autre(s)`);
+      out.push({
+        iconName: "Gauge",
+        tone: "warning",
+        title: `${ponctuels.length} ouvrière${ponctuels.length > 1 ? "s" : ""} sous ${r.seuilRendement} % — ${ou}`,
+        detail: `${le} · ${noms.join(" · ")}`,
+        level: ["warning", "Rendement"],
+        href: "/gpao_prod",
+      });
+    }
+
+    const d = c.desequilibre;
+    if (d) {
+      const parts: string[] = [];
+      for (const p of d.sousMoyenne.slice(0, 3))
+        parts.push(`goulot « ${p.poste} » ${p.debit}/h (${fmtPct(p.ecartPct)} vs moyenne ${d.moyenne}/h)`);
+      for (const p of d.surMoyenne.slice(0, 2)) parts.push(`« ${p.poste} » ${p.debit}/h (${fmtPct(p.ecartPct)}) attend du travail`);
+      if (d.tauxEquilibrage != null) parts.push(`indice d'équilibrage ${d.tauxEquilibrage} %${d.tauxBas ? ` (mini ${r.seuilEquilibrage} %)` : ""}`);
+      const grave = d.tauxBas && d.sousMoyenne.length > 0;
+      out.push({
+        iconName: "Scale",
+        tone: grave ? "danger" : "warning",
+        title: `Chaîne déséquilibrée — ${ou}`,
+        detail: `${le} · ${parts.join(" · ")}`,
+        level: grave ? ["danger", "Équilibrage"] : ["warning", "Équilibrage"],
+        href: "/gpao_prod",
+      });
+    }
+  }
+  return out;
 }
 
 export type StatsRow = {

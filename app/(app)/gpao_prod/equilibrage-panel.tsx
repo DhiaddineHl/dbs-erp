@@ -1,27 +1,36 @@
 "use client";
 
 import { useMemo } from "react";
-import { type GpaoState, type Journee, dayOuvrieres, ouvProd, ouvWorked } from "./store";
-import { equilibrage, type OuvrierePoste } from "@/lib/domain/equilibrage";
-
-const r1 = (n: number) => Math.round(n * 10) / 10;
+import { type GpaoState, type Journee, dayOuvrieres } from "./store";
+import { equilibrage } from "@/lib/domain/equilibrage";
+import {
+  analyseDesequilibre,
+  ECART_POSTE_DEFAUT,
+  lignesEquilibrage,
+  SEUIL_EQUILIBRAGE_DEFAUT,
+} from "@/lib/domain/alertes-gpao";
 
 /* Panneau Équilibrage (points 1+2+3) sur une journée : goulot, indice
  * d'équilibrage, débits par poste (barres), et suggestions de rééquilibrage.
- * Tout est dérivé de la saisie du jour (poste + SAM + pièces par ouvrière). */
-export function EquilibragePanel({ state, journee: j }: { state: GpaoState; journee: Journee }) {
-  const eq = useMemo(() => {
-    const roster = dayOuvrieres(state, j);
-    const lignes: OuvrierePoste[] = roster.map((o) => {
-      const heures = ouvWorked(j, o.id);
-      const prod = ouvProd(j, o.id);
-      // Poste dominant de la journée : celui saisi le plus souvent à l'heure,
-      // sinon le poste de la fiche ouvrière.
-      const poste = posteDominant(j, o.id) || o.poste;
-      return { id: o.id, nom: o.nom, poste, debit: heures > 0 ? r1(prod / heures) : 0, heures };
-    });
-    return equilibrage(lignes);
-  }, [state, j]);
+ * Tout est dérivé de la saisie du jour (poste + SAM + pièces par ouvrière).
+ * Les postes trop loin de la moyenne et un indice trop bas déclenchent une
+ * alerte — la même que l'écran Alertes, avec les mêmes seuils réglables. */
+export function EquilibragePanel({
+  state,
+  journee: j,
+  onReglages,
+}: {
+  state: GpaoState;
+  journee: Journee;
+  onReglages?: (r: { ecartPoste?: number; seuilEquilibrage?: number }) => void;
+}) {
+  const ecartPoste = state.reglages.ecartPoste ?? ECART_POSTE_DEFAUT;
+  const seuilEq = state.reglages.seuilEquilibrage ?? SEUIL_EQUILIBRAGE_DEFAUT;
+  const eq = useMemo(() => equilibrage(lignesEquilibrage(j, dayOuvrieres(state, j))), [state, j]);
+  const des = useMemo(() => analyseDesequilibre(eq, ecartPoste, seuilEq), [eq, ecartPoste, seuilEq]);
+  const horsMoyenne = new Map<string, number>(
+    [...(des?.sousMoyenne ?? []), ...(des?.surMoyenne ?? [])].map((p) => [p.poste, p.ecartPct]),
+  );
 
   if (!eq.goulot) {
     return (
@@ -35,7 +44,7 @@ export function EquilibragePanel({ state, journee: j }: { state: GpaoState; jour
   }
 
   const debitMax = Math.max(...eq.postes.map((p) => p.debit));
-  const tauxTone = eq.tauxEquilibrage == null ? "#8fa3c8" : eq.tauxEquilibrage >= 85 ? "#067647" : eq.tauxEquilibrage >= 70 ? "#b45309" : "#b42318";
+  const tauxTone = eq.tauxEquilibrage == null ? "#8fa3c8" : eq.tauxEquilibrage >= 85 ? "#067647" : eq.tauxEquilibrage >= seuilEq ? "#b45309" : "#b42318";
 
   return (
     <div className="gp-card" style={{ padding: 12, marginTop: 12 }}>
@@ -52,6 +61,41 @@ export function EquilibragePanel({ state, journee: j }: { state: GpaoState; jour
         </span>
       </div>
 
+      {/* Alerte : postes trop loin de la moyenne, indice trop bas. */}
+      {des?.alerte && (
+        <div
+          style={{
+            background: "#fff7ed",
+            border: "1px solid #fdba74",
+            color: "#9a3412",
+            borderRadius: 8,
+            padding: "8px 10px",
+            marginBottom: 10,
+            fontSize: 12.5,
+            lineHeight: 1.5,
+          }}
+        >
+          <b>⚠ Chaîne déséquilibrée</b> (moyenne des postes : {des.moyenne}/h)
+          <ul style={{ margin: "4px 0 0", paddingLeft: 18 }}>
+            {des.sousMoyenne.map((p) => (
+              <li key={`s-${p.poste}`}>
+                <b>{p.poste}</b> à {p.debit}/h, {p.ecartPct} % sous la moyenne : ce poste freine la chaîne ({p.noms.join(", ")}).
+              </li>
+            ))}
+            {des.surMoyenne.map((p) => (
+              <li key={`h-${p.poste}`}>
+                <b>{p.poste}</b> à {p.debit}/h, +{p.ecartPct} % au-dessus de la moyenne : ce poste attend du travail.
+              </li>
+            ))}
+            {des.tauxBas && (
+              <li>
+                Indice d&apos;équilibrage {des.tauxEquilibrage} %, sous le minimum de {seuilEq} %.
+              </li>
+            )}
+          </ul>
+        </div>
+      )}
+
       {/* Barres de débit par poste : le goulot en rouge. */}
       <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
         {eq.postes.map((p) => {
@@ -60,7 +104,7 @@ export function EquilibragePanel({ state, journee: j }: { state: GpaoState; jour
           return (
             <div key={p.poste} style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 12 }}>
               <div style={{ width: 160, textAlign: "right", fontWeight: p.goulot ? 800 : 500 }}>
-                {p.goulot ? "🔴 " : ""}
+                {p.goulot ? "🔴 " : horsMoyenne.has(p.poste) ? "⚠ " : ""}
                 {p.poste}
                 {p.effectif > 1 ? ` ×${p.effectif}` : ""}
               </div>
@@ -98,26 +142,42 @@ export function EquilibragePanel({ state, journee: j }: { state: GpaoState; jour
           </div>
         </div>
       )}
+      {/* Seuils de l'alerte, communs à tous les postes et à l'écran Alertes. */}
+      {onReglages && (
+        <div style={{ marginTop: 10, fontSize: 11.5, color: "#64748b" }}>
+          ⚙ Alerte si un poste s&apos;écarte de plus de{" "}
+          <input
+            type="number"
+            min={5}
+            max={200}
+            defaultValue={ecartPoste}
+            onBlur={(e) => onReglages({ ecartPoste: +e.target.value })}
+            title="Écart toléré entre le débit d'un poste et la moyenne des postes"
+            style={inputStyle}
+          />{" "}
+          % de la moyenne des postes, ou si l&apos;indice d&apos;équilibrage passe sous{" "}
+          <input
+            type="number"
+            min={10}
+            max={100}
+            defaultValue={seuilEq}
+            onBlur={(e) => onReglages({ seuilEquilibrage: +e.target.value })}
+            title="Indice d'équilibrage minimum de la chaîne"
+            style={inputStyle}
+          />{" "}
+          % — réglage commun à toutes les chaînes.
+        </div>
+      )}
     </div>
   );
 }
 
-/** Poste tenu le plus souvent dans la journée (parmi les heures saisies). */
-function posteDominant(j: Journee, ouvId: number): string {
-  const compte = new Map<string, number>();
-  for (const col of j.cols) {
-    const p = j.opsPoste?.[ouvId]?.[col];
-    if (p) compte.set(p, (compte.get(p) ?? 0) + 1);
-    const dt = j.opsDetail?.[ouvId]?.[col];
-    if (dt) for (const d of dt) if (d.poste) compte.set(d.poste, (compte.get(d.poste) ?? 0) + 1);
-  }
-  let best = "";
-  let max = 0;
-  for (const [p, n] of compte) {
-    if (n > max) {
-      max = n;
-      best = p;
-    }
-  }
-  return best;
-}
+const inputStyle: React.CSSProperties = {
+  width: 48,
+  padding: "1px 4px",
+  border: "1px solid var(--border)",
+  borderRadius: 5,
+  textAlign: "center",
+  fontWeight: 700,
+  fontSize: 11,
+};

@@ -4,6 +4,7 @@ import { getRoleModules, listRoles } from "@/lib/services/permissions";
 import { compteursMenu } from "@/lib/services/compteurs-menu";
 import { VeilleMessagerie } from "@/components/messagerie/veille";
 import { moduleOuvert } from "@/lib/auth/acces";
+import { assurerRapportSemaine } from "@/lib/services/rapport-ia";
 
 export default async function AppLayout({
   children,
@@ -16,6 +17,9 @@ export default async function AppLayout({
   const [modules, roles] = await Promise.all([getRoleModules(role), listRoles()]);
   const roleLabel = roles.find((r) => r.key === role)?.label ?? role;
   const badges = await compteursMenu(modules);
+  /* Rapport hebdomadaire d'amélioration : le lundi, la première ouverture de
+   * PilotPro le lance en arrière-plan (une fois par semaine, sans attendre). */
+  assurerRapportSemaine();
 
   return (
     <CadreApp modules={modules} badges={badges} user={{ name: user.name, email: user.email, role, roleLabel }}>

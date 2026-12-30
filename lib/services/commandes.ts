@@ -9,6 +9,8 @@ import * as biz from "@/lib/domain/commande";
 import { getSetting } from "@/lib/services/permissions";
 import { couvertureTissuParCommande } from "@/lib/services/tissu";
 import { idsFreres, recalculerProduitGroupe } from "@/lib/services/avancement";
+import { capacitesFaconniers, getReglagesPlanCharge } from "@/lib/services/plan-charge-reglages";
+import { propositionLivraison } from "@/lib/domain/plan-charge";
 
 /* Read models. Amounts and dates come out of the DB typed; every status-like
  * field is computed here from lib/domain/commande.ts rather than stored. */
@@ -126,6 +128,10 @@ export type CommandeRow = {
   statutManuel: string;
   retard: [Tone, string];
   retardJours: number | null;
+  /** Nouvelle date à annoncer pour une commande en retard : arrivée réelle du
+   * tissu + délai du plan de charge, au jour ouvré suivant ; « à fixer » si
+   * cette date est déjà passée. Vide sinon. */
+  dateProposee: [Tone, string];
   /** active | terminee (livrée ET facturée) | archivee — voir biz.etatCycle. */
   cycle: biz.EtatCycle;
 };
@@ -155,6 +161,8 @@ export type FaconnierRow = {
   contact: string;
   tel: string;
   prixFacon: number | null;
+  /** Pièces par jour ouvré (plan de charge) ; null = valeur par défaut. */
+  capaciteJour: number | null;
   /** Derived: active commandes and the pieces still to produce. */
   cmd: number;
   charge: number;
@@ -174,7 +182,7 @@ type ListOptions = {
 };
 
 export async function listCommandes(opts: ListOptions = {}): Promise<CommandeRow[]> {
-  const [rows, chuteDefaut, modeles, couvertureTissu] = await Promise.all([
+  const [rows, chuteDefaut, modeles, couvertureTissu, reglagesPlan] = await Promise.all([
     db
       .select({
         c: commande,
@@ -190,7 +198,9 @@ export async function listCommandes(opts: ListOptions = {}): Promise<CommandeRow
     getChuteDefaut(),
     db.select({ nom: modele.nom }).from(modele),
     couvertureTissuParCommande(),
+    getReglagesPlanCharge(),
   ]);
+  const calPlan = { feries: reglagesPlan.feries, samedi: reglagesPlan.samedi };
 
   // A modèle already declared in GPAO counts as "in production" even before the
   // first piece is booked against the commande (PilotPro's _gpaoHasModel).
@@ -347,6 +357,13 @@ export async function listCommandes(opts: ListOptions = {}): Promise<CommandeRow
         cycle: biz.etatCycle(c),
         retard: [r.tone, r.label] as [Tone, string],
         retardJours: r.jours,
+        dateProposee: ((): [Tone, string] => {
+          const enRetard = !c.dateExportReel && r.jours != null && r.jours < 0 && !c.archived;
+          if (!enRetard) return ["neutral", ""];
+          const { date: d, depassee } = propositionLivraison(tissuRecuLe, reglagesPlan.delaiSemaines, biz.todayISO(), calPlan);
+          if (depassee) return ["warning", "à fixer"];
+          return d ? ["brand" as Tone, `${d.slice(8, 10)}/${d.slice(5, 7)}/${d.slice(0, 4)}`] : ["neutral" as Tone, ""];
+        })(),
       };
     });
 }
@@ -421,9 +438,10 @@ export async function listClients(): Promise<ClientRow[]> {
 }
 
 export async function listFaconniers(): Promise<FaconnierRow[]> {
-  const [rows, agg] = await Promise.all([
+  const [rows, agg, capacites] = await Promise.all([
     db.select().from(faconnier).orderBy(faconnier.nom),
     commandeAggregatsFaconnier(),
+    capacitesFaconniers(),
   ]);
   return rows.map((f) => ({
     id: f.id,
@@ -432,6 +450,7 @@ export async function listFaconniers(): Promise<FaconnierRow[]> {
     contact: f.contact,
     tel: f.tel,
     prixFacon: f.prixFacon,
+    capaciteJour: capacites[String(f.id)] ?? null,
     cmd: agg.get(f.id)?.cmd ?? 0,
     charge: agg.get(f.id)?.charge ?? 0,
   }));

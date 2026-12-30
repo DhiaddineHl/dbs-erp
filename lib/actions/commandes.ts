@@ -14,6 +14,7 @@ import * as fournitures from "@/lib/services/fournitures";
 import { COMMANDE_COLUMNS, CLIENT_COLUMNS, FACONNIER_COLUMNS, mapRow } from "@/lib/modules/columns";
 import { journaliser } from "@/lib/services/activite";
 import { enregistrerFichier } from "@/lib/services/fichiers";
+import { majCapaciteFaconnier } from "@/lib/services/plan-charge-reglages";
 
 export type Result = { ok: true } | { ok: false; error: string };
 /** Variante des actions qui rapportent quelque chose à l'écran. */
@@ -913,6 +914,14 @@ export async function updateFaconnierRow(id: number, patch: Data): Promise<Resul
     }
     if ("prixFacon" in patch) out.prixFacon = parseMontant(patch.prixFacon);
     if (Object.keys(out).length) await svc.updateFaconnier(id, out);
+    if ("capaciteJour" in patch) {
+      // Capacité du plan de charge : gardée dans les réglages, pas en colonne.
+      const brut = String(patch.capaciteJour ?? "").trim();
+      const n = brut === "" ? null : Number(brut.replace(",", "."));
+      if (n != null && (!Number.isFinite(n) || n < 0)) return { ok: false, error: "Capacité invalide : un nombre de pièces par jour, ou vide." };
+      await majCapaciteFaconnier(id, n);
+      revalidatePath("/planfacon");
+    }
     revalidatePath("/facon");
     return ok;
   } catch (e) {

@@ -51,11 +51,23 @@ export async function assertUser() {
  * matrice de Paramètres → Rôles). Sinon : page « accès refusé », jamais le
  * contenu. À appeler en tête de CHAQUE page et de chaque export (route) —
  * un test vérifie qu'aucune n'est oubliée. Renvoie l'utilisateur. */
+/** Note l'usage d'un écran pour le rapport hebdomadaire d'amélioration.
+ * Import tardif (le journal lit la session ici même) et sans attendre : la
+ * page ne doit jamais dépendre du journal. */
+function noterUsage(user: { id: string; name: string; role?: string | null }, action: "consultation" | "acces_refuse", id: string) {
+  void import("@/lib/services/activite")
+    .then((m) => m.journaliserUsage({ id: user.id, name: user.name, role: userRole(user) }, action, libelleModule(id)))
+    .catch(() => {});
+}
+
 export async function exigerModule(...ids: [string, ...string[]]) {
   const user = await requireUser();
   const role = userRole(user);
-  if (role === "admin") return user;
-  if (!unModuleOuvert(ids, await getRoleModules(role), role)) redirect(`/sans-acces?module=${encodeURIComponent(ids[0])}`);
+  if (role !== "admin" && !unModuleOuvert(ids, await getRoleModules(role), role)) {
+    noterUsage(user, "acces_refuse", ids[0]);
+    redirect(`/sans-acces?module=${encodeURIComponent(ids[0])}`);
+  }
+  noterUsage(user, "consultation", ids[0]);
   return user;
 }
 

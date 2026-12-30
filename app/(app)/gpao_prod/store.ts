@@ -3,6 +3,8 @@
 import { useCallback, useState } from "react";
 import { cleNom } from "@/lib/domain/atelier";
 import * as pq from "@/lib/domain/paquets-heure";
+import * as ag from "@/lib/domain/alertes-gpao";
+import * as av from "@/lib/domain/annonce-vocale";
 import * as rd from "@/lib/domain/rendement";
 import * as rp from "@/lib/domain/rendement-personne";
 
@@ -113,12 +115,21 @@ export type Reglages = {
   suiviPaquets: boolean;
   /** Pièces par paquet de l'usine, quand le modèle n'en fixe pas. */
   taillePaquet: number;
+  /** Équilibrage : écart toléré du débit d'un poste à la moyenne (%). */
+  ecartPoste: number;
+  /** Équilibrage : indice minimum de la chaîne (%). */
+  seuilEquilibrage: number;
+  /** Annonce vocale horaire sur l'écran d'atelier (éteinte par défaut). */
+  annonce: av.ReglagesAnnonce;
 };
 export const REGLAGES_DEFAUT: Reglages = {
   seuilAlerte: SEUIL_ALERTE_DEFAUT,
   tvRotSec: TV_ROTATION_DEFAUT,
   suiviPaquets: false,
   taillePaquet: pq.TAILLE_PAQUET_DEFAUT,
+  ecartPoste: ag.ECART_POSTE_DEFAUT,
+  seuilEquilibrage: ag.SEUIL_EQUILIBRAGE_DEFAUT,
+  annonce: av.ANNONCE_DEFAUT,
 };
 
 export function uid() {
@@ -416,6 +427,17 @@ export function alertesRendement(s: GpaoState, j: Journee, seuil: number) {
     .map((o) => ({ ouv: o, rend: ouvRend(j, o) }))
     .filter((x): x is { ouv: Ouvriere; rend: number } => x.rend !== null && x.rend < seuil)
     .sort((a, b) => a.rend - b.rend);
+}
+
+/** Déséquilibre de la chaîne sur la journée (postes loin de la moyenne,
+ * indice d'équilibrage bas) — même calcul que l'écran Alertes. */
+export function desequilibre(s: GpaoState, j: Journee) {
+  return ag.desequilibreJournee(
+    j,
+    dayOuvrieres(s, j),
+    s.reglages.ecartPoste ?? ag.ECART_POSTE_DEFAUT,
+    s.reglages.seuilEquilibrage ?? ag.SEUIL_EQUILIBRAGE_DEFAUT,
+  );
 }
 
 /** Ouvrières dont le taux de retouche dépasse le seuil. */

@@ -17,6 +17,7 @@ export const COLONNES_COMMANDE = [
   { cle: "tissu", label: "Tissu (besoin/affecté)" },
   { cle: "dateExport", label: "Export" },
   { cle: "retard", label: "Retard" },
+  { cle: "dateProposee", label: "Nouvelle date" },
   { cle: "av", label: "Avancement" },
   { cle: "statut", label: "Statut" },
 ] as const;

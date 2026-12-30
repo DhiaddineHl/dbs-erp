@@ -60,7 +60,6 @@ export function LigneFaconnier({ plan: p, mois }: { plan: PlanFaconnier; mois: s
               <table className="w-full text-[11px]">
                 <thead>
                   <tr className="border-b text-[10px] uppercase text-muted-foreground">
-                    <th className="px-2 py-1 text-left">OF</th>
                     <th className="px-2 py-1 text-left">Modèle</th>
                     <th className="px-2 py-1 text-left">Référence</th>
                     <th className="px-2 py-1 text-left">Client</th>
@@ -74,8 +73,7 @@ export function LigneFaconnier({ plan: p, mois }: { plan: PlanFaconnier; mois: s
                 <tbody>
                   {p.commandes.map((c, i) => (
                     <tr key={`${c.of}-${i}`} className="border-b last:border-0">
-                      <td className="px-2 py-1 font-semibold">{c.of || "—"}</td>
-                      <td className="px-2 py-1">{c.modele || "—"}</td>
+                      <td className="px-2 py-1 font-semibold">{c.modele || "—"}</td>
                       <td className="px-2 py-1">{c.ref || "—"}</td>
                       <td className="px-2 py-1">{c.client || "—"}</td>
                       <td className="px-2 py-1">{libelleMoisExport(c.mois)}</td>

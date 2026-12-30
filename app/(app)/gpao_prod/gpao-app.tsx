@@ -7,6 +7,7 @@ import * as gpao from "./actions";
 import { relireJournee, saisirProduction } from "@/lib/actions/saisie-gpao";
 import type { Saisie } from "@/lib/domain/saisie-gpao";
 import * as pq from "@/lib/domain/paquets-heure";
+import { normaliserEcartPoste, normaliserSeuilEquilibrage } from "@/lib/domain/alertes-gpao";
 import { annulerPassage, finirAuPoste, passagesJournee } from "@/lib/actions/paquets";
 import type { BesoinChoix, PassageVue } from "@/lib/services/paquets";
 import { RecapFinis } from "@/components/gpao/paquets-poste";
@@ -22,6 +23,7 @@ import {
   SEUIL_RET,
   TV_ROTATION_DEFAUT,
   alertesRendement,
+  desequilibre,
   alertesRetouche,
   bilanSam,
   cellDetail,
@@ -69,6 +71,8 @@ import { RentabiliteView } from "./rentabilite";
 import { coutHoraireStandard, type ParamsUsine } from "@/lib/domain/cout-usine";
 import { prixPlancher } from "@/lib/domain/rentabilite";
 import { EquilibragePanel } from "./equilibrage-panel";
+import { ReglagesAnnonceVocale } from "./annonce-vocale";
+import type { ReglagesAnnonce } from "@/lib/domain/annonce-vocale";
 import { ArretsRetouchesView } from "./arrets-retouches";
 import { TvMode } from "./tv-mode";
 import { imprimerFicheModele, imprimerResumeProduction } from "./impressions";
@@ -310,6 +314,32 @@ export default function GpaoApp({
     const objManuel = v === "" || isNaN(n) || n <= 0 ? undefined : n;
     patchDay(j.id, { objManuel });
     toast(objManuel ? `🎯 Objectif fixé à ${objManuel} p/h` : "Objectif remis en automatique");
+  };
+  /** Corrige les heures de la journée ouverte (ex. samedi 5 h au lieu de
+   * 8,25 h). Le serveur garde toutes les colonnes qui portent une saisie. */
+  const setHeuresJour = (val: string) => {
+    const j = currentDayId != null ? findJ(state, currentDayId) : null;
+    if (!j) return;
+    const id = j.id;
+    gpao
+      .changerHeuresDay(id, val)
+      .then((res) => {
+        if (!res.ok) {
+          toast("⚠ " + (res.error || "Échec de l'enregistrement"));
+          router.refresh();
+          return;
+        }
+        mutate((s) => {
+          const d = findJ(s, id);
+          if (d) {
+            d.nbHeures = res.nbHeures;
+            d.cols = res.cols;
+          }
+        });
+        markSaved();
+        toast(`🕒 Journée passée à ${String(res.nbHeures).replace(".", ",")} h — objectif recalculé`);
+      })
+      .catch(() => toast(ECHEC_APPEL));
   };
   const toggleCloture = () => {
     const j = currentDayId != null ? findJ(state, currentDayId) : null;
@@ -570,6 +600,36 @@ export default function GpaoApp({
     toast(`⚠ Alerte rendement sous ${seuilAlerte} %`);
   };
 
+  /** Seuils des alertes d'équilibrage (écart d'un poste à la moyenne, indice
+   * minimum de la chaîne) : communs à tous les postes et à l'écran Alertes. */
+  const majReglagesEquilibrage = async (r: { ecartPoste?: number; seuilEquilibrage?: number }) => {
+    const ecartPoste = r.ecartPoste !== undefined ? normaliserEcartPoste(r.ecartPoste) : state.reglages.ecartPoste;
+    const seuilEquilibrage =
+      r.seuilEquilibrage !== undefined ? normaliserSeuilEquilibrage(r.seuilEquilibrage) : state.reglages.seuilEquilibrage;
+    if (ecartPoste === state.reglages.ecartPoste && seuilEquilibrage === state.reglages.seuilEquilibrage) return;
+    mutate((s) => {
+      s.reglages.ecartPoste = ecartPoste;
+      s.reglages.seuilEquilibrage = seuilEquilibrage;
+    });
+    const res = await gpao.enregistrerReglages({ ecartPoste, seuilEquilibrage });
+    if (!res.ok) return toast("⚠ " + res.error);
+    toast(`⚖️ Alerte si un poste s'écarte de ${ecartPoste} % de la moyenne ou si l'indice passe sous ${seuilEquilibrage} %`);
+  };
+
+  /** Annonce vocale horaire de l'écran d'atelier : un seul réglage pour l'usine. */
+  const majAnnonce = async (annonce: ReglagesAnnonce) => {
+    if (JSON.stringify(annonce) === JSON.stringify(state.reglages.annonce)) return;
+    const avant = state.reglages.annonce;
+    mutate((s) => {
+      s.reglages.annonce = annonce;
+    });
+    const res = await gpao.enregistrerReglages({ annonce });
+    if (!res.ok) return toast("⚠ " + res.error);
+    if (avant?.actif !== annonce.actif)
+      toast(annonce.actif ? `🔊 Annonce vocale activée (chaque heure à :${String(annonce.minute).padStart(2, "0")})` : "🔇 Annonce vocale désactivée");
+    else toast("🔊 Annonce vocale enregistrée");
+  };
+
   /** Relevé des paquets : allumé ou éteint pour toute l'usine. Éteint, les
    * écrans redeviennent exactement ceux d'avant — rien n'est perdu. */
   const majSuiviPaquets = async (v: boolean) => {
@@ -771,6 +831,7 @@ export default function GpaoApp({
           onTaillePaquet={majTaillePaquet}
           onRet={setRet}
           onObjManuel={setObjManuel}
+          onHeures={setHeuresJour}
           onPostesHeure={setPosteHeureOuv}
           onArrets={setArretsOuv}
           onDup={dupDay}
@@ -782,6 +843,8 @@ export default function GpaoApp({
           onDelOuvJour={delOuvJour}
           onTvRotSec={majTvRotSec}
           onSeuilAlerte={majSeuilAlerte}
+          onReglagesEquilibrage={majReglagesEquilibrage}
+          onAnnonce={majAnnonce}
         />
       )}
 
@@ -1029,6 +1092,7 @@ function JoursView({
             const r = chRend(state, j);
             const pcls = r >= SEUIL_H ? "g" : r >= SEUIL_B ? "a" : "r";
             const alertes = alertesRendement(state, j, state.reglages.seuilAlerte);
+            const deseq = desequilibre(state, j);
             return (
               <div className="gc" key={j.id} onClick={() => onOpen(j.id)}>
                 <button
@@ -1051,6 +1115,20 @@ function JoursView({
                   {alertes.length > 0 && (
                     <span className="pill r" title={alertes.map((a) => `${a.ouv.nom} ${a.rend}%`).join(" · ")}>
                       ⚠ {alertes.length} &lt;{state.reglages.seuilAlerte}%
+                    </span>
+                  )}{" "}
+                  {deseq?.alerte && (
+                    <span
+                      className="pill a"
+                      title={[
+                        ...deseq.sousMoyenne.map((p) => `Goulot ${p.poste} ${p.debit}/h (${p.ecartPct} %)`),
+                        ...deseq.surMoyenne.map((p) => `${p.poste} ${p.debit}/h (+${p.ecartPct} %)`),
+                        deseq.tauxEquilibrage != null ? `Indice ${deseq.tauxEquilibrage} %` : "",
+                      ]
+                        .filter(Boolean)
+                        .join(" · ")}
+                    >
+                      ⚖️ Déséquilibre
                     </span>
                   )}
                 </div>
@@ -1093,6 +1171,7 @@ function JourDetail({
   onTaillePaquet,
   onRet,
   onObjManuel,
+  onHeures,
   onPostesHeure,
   onArrets,
   onDup,
@@ -1104,6 +1183,8 @@ function JourDetail({
   onDelOuvJour,
   onTvRotSec,
   onSeuilAlerte,
+  onReglagesEquilibrage,
+  onAnnonce,
 }: {
   state: GpaoState;
   journee: Journee;
@@ -1115,6 +1196,7 @@ function JourDetail({
   onTaillePaquet: (v: number) => void;
   onRet: (ouvId: number, val: string) => void;
   onObjManuel: (val: string) => void;
+  onHeures: (val: string) => void;
   onPostesHeure: (ouvId: number) => void;
   onArrets: (ouvId: number) => void;
   onDup: (id: number) => void;
@@ -1126,6 +1208,8 @@ function JourDetail({
   onDelOuvJour: (ouvId: number) => void;
   onTvRotSec: (v: number) => void;
   onSeuilAlerte: (v: number) => void;
+  onReglagesEquilibrage: (r: { ecartPoste?: number; seuilEquilibrage?: number }) => void;
+  onAnnonce: (r: ReglagesAnnonce) => void;
 }) {
   const c = findC(state, j.chaineId);
   const m = findM(state, j.modeleId);
@@ -1188,6 +1272,8 @@ function JourDetail({
 
   const alertes = alertesRendement(state, j, state.reglages.seuilAlerte);
   const retouches = alertesRetouche(state, j);
+  const deseq = desequilibre(state, j);
+  const alerteEq = deseq?.alerte ? deseq : null;
   const sam = bilanSam(state, j);
 
   /* ─── relevé des paquets (facultatif) ───
@@ -1266,7 +1352,7 @@ function JourDetail({
 
   return (
     <div className="page">
-      {(alertes.length > 0 || retouches.length > 0) && (
+      {(alertes.length > 0 || retouches.length > 0 || alerteEq) && (
         <div className="gp-alerte">
           {alertes.length > 0 && (
             <div>
@@ -1277,6 +1363,19 @@ function JourDetail({
             <div style={{ marginTop: alertes.length ? 6 : 0 }}>
               <b>🔧 Retouches au-dessus de {SEUIL_RET} %</b> —{" "}
               {retouches.map((a) => `${a.ouv.nom} (${a.pct} %)`).join(" · ")}
+            </div>
+          )}
+          {alerteEq && (
+            <div style={{ marginTop: alertes.length || retouches.length ? 6 : 0 }}>
+              <b>⚖️ Chaîne déséquilibrée</b> —{" "}
+              {[
+                ...alerteEq.sousMoyenne.map((p) => `goulot ${p.poste} ${p.debit}/h (${p.ecartPct} % vs moyenne ${alerteEq.moyenne}/h)`),
+                ...alerteEq.surMoyenne.map((p) => `${p.poste} ${p.debit}/h (+${p.ecartPct} %) attend du travail`),
+                alerteEq.tauxBas ? `indice ${alerteEq.tauxEquilibrage} % (mini ${state.reglages.seuilEquilibrage} %)` : "",
+              ]
+                .filter(Boolean)
+                .join(" · ")}{" "}
+              — détail en bas de page.
             </div>
           )}
         </div>
@@ -1307,9 +1406,37 @@ function JourDetail({
           </div>
         </div>
         <div>
-          <div className="dbl">Effectif / Heures</div>
+          <div className="dbl">Effectif / Heures ✎</div>
           <div className="dbv">
-            {j.effectif} <span style={{ fontSize: 12, color: "#8fa3c8" }}>× {j.nbHeures}h</span>
+            {j.effectif}{" "}
+            <span style={{ fontSize: 12, color: "#8fa3c8" }}>
+              ×{" "}
+              <input
+                key={`h-${j.id}-${j.nbHeures}`}
+                type="number"
+                step="0.25"
+                min={0.5}
+                max={16}
+                defaultValue={j.nbHeures}
+                disabled={j.cloture}
+                title={j.cloture ? "Journée clôturée : réouvrez-la pour changer ses heures" : "Heures travaillées ce jour (ex. 5 le samedi) — l'objectif du jour se recalcule, les saisies ne bougent pas"}
+                aria-label="Heures travaillées ce jour"
+                onBlur={(e) => {
+                  if (Number(e.target.value.replace(",", ".")) !== j.nbHeures) onHeures(e.target.value);
+                }}
+                onKeyDown={(e) => e.key === "Enter" && (e.target as HTMLInputElement).blur()}
+                style={{
+                  width: 58,
+                  background: "#0f1830",
+                  color: "#fff",
+                  border: "1px dashed #2a3f6e",
+                  borderRadius: 5,
+                  textAlign: "center",
+                  fontWeight: 700,
+                }}
+              />
+              h
+            </span>
           </div>
         </div>
         <div className="dright">
@@ -1826,7 +1953,8 @@ function JourDetail({
         </div>
       )}
 
-      <EquilibragePanel state={state} journee={j} />
+      <EquilibragePanel state={state} journee={j} onReglages={onReglagesEquilibrage} />
+      <ReglagesAnnonceVocale state={state} journee={j} onSave={onAnnonce} />
 
       <div className="note" style={{ marginTop: 10 }}>
         💡 <b>RI</b>/<b>ABS</b> dans une cellule = heure exclue de l&apos;objectif ajusté. Le bouton <b>⚙</b> d&apos;une

@@ -5,6 +5,7 @@ import { getSetting } from "@/lib/services/permissions";
 import type { GpaoState, Journee } from "../../store";
 import { REGLAGES_DEFAUT, SEUIL_ALERTE_DEFAUT, TV_ROTATION_DEFAUT } from "../../store";
 import { TvPage } from "./tv-page";
+import { ANNONCE_DEFAUT, CLE_ANNONCE, normaliserAnnonce } from "@/lib/domain/annonce-vocale";
 
 /* Écran d'atelier, sur sa propre adresse.
  *
@@ -18,12 +19,13 @@ export default async function TvJourPage({ params }: { params: Promise<{ id: str
   const jourId = Number(id);
   if (!Number.isFinite(jourId)) notFound();
 
-  const [modeles, chaines, journees, tvRotSec, seuilAlerte] = await Promise.all([
+  const [modeles, chaines, journees, tvRotSec, seuilAlerte, annonce] = await Promise.all([
     getModeles(),
     getChaines(),
     getJournees(),
     getSetting<number>("gpao.tvRotSec", TV_ROTATION_DEFAUT),
     getSetting<number>("gpao.seuilAlerte", SEUIL_ALERTE_DEFAUT),
+    getSetting<unknown>(CLE_ANNONCE, ANNONCE_DEFAUT),
   ]);
 
   const journee = journees.find((j) => j.id === jourId);
@@ -41,7 +43,7 @@ export default async function TvJourPage({ params }: { params: Promise<{ id: str
     journees: journees.map((j): Journee => ({ ...j, objManuel: j.objManuel ?? undefined })),
     personnes: [],
     operations: [],
-    reglages: { ...REGLAGES_DEFAUT, seuilAlerte, tvRotSec },
+    reglages: { ...REGLAGES_DEFAUT, seuilAlerte, tvRotSec, annonce: normaliserAnnonce(annonce) },
     nextOuvId: 0,
     tvDayId: jourId,
   };
